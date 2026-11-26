@@ -77,7 +77,7 @@ export function homeView(root, me) {
             h(
                 'header',
                 { class: 'home-head' },
-                h('span', { class: 'brand' }, 'phPad'),
+                h('span', { class: 'brand' }, h('span', { class: 'brand-ph' }, 'ph'), 'Pad'),
                 h(
                     'div',
                     { class: 'row-8' },

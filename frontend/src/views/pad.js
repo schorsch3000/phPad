@@ -134,7 +134,8 @@ export function padView(root, me, padId) {
                             navigate('/');
                         },
                     },
-                    'phPad',
+                    h('span', { class: 'brand-ph' }, 'ph'),
+                    'Pad',
                 ),
                 h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'),
                 titleEl,
