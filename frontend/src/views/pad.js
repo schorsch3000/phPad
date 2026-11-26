@@ -16,6 +16,7 @@ import {
 import { navigate } from '../router.js';
 import { findBox } from '../checkboxes.js';
 import { renderInto } from '../markdown.js';
+import { coupleScrolling } from '../scrollsync.js';
 import { PadSync } from '../sync.js';
 import { applyCodeTheme, CODE_THEMES, serverCodeTheme } from '../theme.js';
 import { adminPadsDialog, deletePad } from './admin.js';
@@ -54,6 +55,7 @@ export function padView(root, me, padId) {
     let sync = null;
     let editor = null;
     let closeHistory = null;
+    let scrolling = null; // coupled scrolling in split view
     const timers = [];
     let disposed = false;
 
@@ -194,8 +196,10 @@ export function padView(root, me, padId) {
         function renderPreview() {
             clearTimeout(previewTimer);
             previewTimer = null;
-            if (main.dataset.view !== 'editor')
+            if (main.dataset.view !== 'editor') {
                 renderInto(preview, sync.text.toString(), canWrite ? { onToggle: toggleBox } : {});
+                scrolling?.sync();
+            }
         }
         sync.text.observe(() => {
             if (!previewTimer) previewTimer = setTimeout(renderPreview, 150);
@@ -275,6 +279,8 @@ export function padView(root, me, padId) {
                     readOnly: !canWrite,
                     onPaste: canUpload ? upload : undefined,
                 });
+                scrolling = coupleScrolling(editor, previewPane, () => main.dataset.view === 'split');
+                timers.push(() => scrolling.dispose());
                 renderPreview();
                 sync.title = titleOf(sync.text.toString());
                 renderTitle();

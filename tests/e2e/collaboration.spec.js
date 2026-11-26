@@ -298,3 +298,58 @@ test('[ ] and [x] become clickable checkboxes anywhere; clicking flips them in t
     await reader.page.goto(path);
     await expect(reader.page.locator('.preview-pane input.task-box').first()).toBeDisabled();
 });
+
+test('in split view, editor and preview scroll together in both directions', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    // 80 sections of different heights, with code blocks and lists in between
+    const sections = Array.from({ length: 80 }, (_, i) =>
+        [
+            `## Section ${i}`,
+            '',
+            'Some text. '.repeat(1 + (i % 5) * 8),
+            '',
+            i % 3 === 0 ? '```js\nconst a = 1;\nconst b = 2;\n```' : '- one\n- two',
+            '',
+        ].join('\n'),
+    );
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), sections.join('\n'));
+    await expect(alice.page.locator('.preview-pane h2')).toHaveCount(80);
+
+    const editor = alice.page.locator('.cm-scroller');
+    const preview = alice.page.locator('.preview-pane');
+    /** The section heading closest to the top edge of the preview, and of the editor. */
+    const previewTop = () =>
+        preview.evaluate((pane) => {
+            const top = pane.getBoundingClientRect().top;
+            const headings = [...pane.querySelectorAll('h2')];
+            const best = headings.reduce((a, b) =>
+                Math.abs(b.getBoundingClientRect().top - top) < Math.abs(a.getBoundingClientRect().top - top) ? b : a,
+            );
+            return Number(best.textContent.replace('Section ', ''));
+        });
+    const editorTop = () =>
+        editor.evaluate((scroller) => {
+            const top = scroller.getBoundingClientRect().top;
+            const lines = [...scroller.querySelectorAll('.cm-line')].filter((l) =>
+                /^## Section \d+/.test(l.textContent),
+            );
+            const best = lines.reduce((a, b) =>
+                Math.abs(b.getBoundingClientRect().top - top) < Math.abs(a.getBoundingClientRect().top - top) ? b : a,
+            );
+            return Number(best.textContent.replace('## Section ', ''));
+        });
+
+    // scroll the editor: the preview follows to the same section
+    await editor.hover();
+    await alice.page.mouse.wheel(0, 6000);
+    await expect.poll(editorTop).toBeGreaterThan(10);
+    await expect.poll(async () => Math.abs((await previewTop()) - (await editorTop()))).toBeLessThanOrEqual(1);
+
+    // scroll the preview: now the editor follows
+    await preview.hover();
+    await alice.page.mouse.wheel(0, 5000);
+    await expect.poll(async () => Math.abs((await previewTop()) - (await editorTop()))).toBeLessThanOrEqual(1);
+    expect(await previewTop()).toBeGreaterThan(20);
+});
