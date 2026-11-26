@@ -398,11 +398,40 @@ final readonly class App
         $this->requirePad($id);
         $this->rateLimit('upload', 60, 3600);
         $file = $_FILES['image'] ?? null;
-        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        if (!is_array($file)) {
+            // PHP drops the whole body when it exceeds post_max_size, so the field is simply missing
+            if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $this->iniBytes('post_max_size')) {
+                throw new HttpError(413, 'Image larger than the server accepts (PHP post_max_size is ' . ini_get('post_max_size') . ')');
+            }
+            throw new HttpError(400, 'Expected one image in the "image" field');
+        }
+        match ($file['error'] ?? UPLOAD_ERR_NO_FILE) {
+            UPLOAD_ERR_OK => null,
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => throw new HttpError(413, 'Image larger than the server accepts (PHP upload_max_filesize is ' . ini_get('upload_max_filesize') . ')'),
+            UPLOAD_ERR_PARTIAL => throw new HttpError(400, 'The upload was interrupted, please try again'),
+            UPLOAD_ERR_NO_TMP_DIR, UPLOAD_ERR_CANT_WRITE, UPLOAD_ERR_EXTENSION => throw new HttpError(500, 'The server could not store the upload (PHP upload_tmp_dir)'),
+            default => throw new HttpError(400, 'Expected one image in the "image" field'),
+        };
+        if (!is_uploaded_file($file['tmp_name'])) {
             throw new HttpError(400, 'Expected one image in the "image" field');
         }
         $uploadId = $this->uploads->store($id, $file['tmp_name'], $this->config, $this->now);
         Http::json(['url' => '/img/' . $uploadId], 201);
+    }
+
+    /**
+     * An ini size like "8M" in bytes.
+     */
+    private function iniBytes(string $key): int
+    {
+        $value = trim((string) ini_get($key));
+        $number = (int) $value;
+        return match (strtoupper(substr($value, -1))) {
+            'G' => $number * 1024 ** 3,
+            'M' => $number * 1024 ** 2,
+            'K' => $number * 1024,
+            default => $number,
+        };
     }
 
     private function getImage(string $id): never

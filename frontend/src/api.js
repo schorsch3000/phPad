@@ -37,7 +37,12 @@ export async function api(path, { method = 'GET', json, body, headers = {}, keep
         credentials: 'same-origin',
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, data.error || `HTTP ${res.status}`);
+    if (!res.ok) {
+        // nginx answers an oversized request itself (HTML, no JSON error), before PHP sees it
+        const fallback =
+            res.status === 413 ? 'Too large for the server (nginx client_max_body_size)' : `HTTP ${res.status}`;
+        throw new ApiError(res.status, data.error || fallback);
+    }
     return data;
 }
 

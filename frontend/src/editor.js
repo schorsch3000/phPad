@@ -109,15 +109,11 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
                 EditorView.domEventHandlers({
                     paste(event) {
-                        const files = [...(event.clipboardData?.files || [])].filter((f) =>
-                            f.type.startsWith('image/'),
-                        );
-                        if (files.length && onPaste) {
-                            event.preventDefault();
-                            onPaste(files);
-                            return true;
-                        }
-                        return false;
+                        const files = pastedImages(event.clipboardData);
+                        if (files.length === 0 || !onPaste) return false;
+                        event.preventDefault();
+                        onPaste(files);
+                        return true;
                     },
                 }),
                 theme,
@@ -125,6 +121,19 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
         }),
     });
     return view;
+}
+
+/**
+ * Images on the clipboard. Some browsers (e.g. Firefox with a screenshot) offer them only as
+ * items of kind "file" and leave clipboardData.files empty, so items are checked first.
+ */
+function pastedImages(data) {
+    if (!data) return [];
+    const fromItems = [...(data.items || [])]
+        .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+        .map((item) => item.getAsFile())
+        .filter(Boolean);
+    return fromItems.length ? fromItems : [...(data.files || [])].filter((f) => f.type.startsWith('image/'));
 }
 
 /** Inserts text at the main cursor (used for uploaded image links). */

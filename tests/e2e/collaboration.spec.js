@@ -415,3 +415,50 @@ test('code blocks have line numbers (start settable with ```lang=N) and a copy b
     );
     await expect(alice.page.locator('.slide .copy-btn')).toHaveCount(0);
 });
+
+/** Pastes a 1x1 PNG into the editor, offered either as clipboardData.files or only as an item (Firefox screenshots). */
+async function pasteImage(page, { onlyAsItem }) {
+    await page.locator('.cm-content').click();
+    await page.evaluate((onlyAsItem) => {
+        const png = Uint8Array.from(
+            atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='),
+            (c) => c.charCodeAt(0),
+        );
+        const file = new File([png], 'image.png', { type: 'image/png' });
+        let data = new DataTransfer();
+        data.items.add(file);
+        if (onlyAsItem) {
+            data = {
+                files: [],
+                items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }],
+                types: ['Files'],
+                getData: () => '',
+            };
+        }
+        const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: data });
+        document.querySelector('.cm-content').dispatchEvent(event);
+    }, onlyAsItem);
+}
+
+test('pasting an image uploads it, also when the browser offers it only as a clipboard item', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+
+    await pasteImage(alice.page, { onlyAsItem: false });
+    await expect(alice.page.locator('.preview-pane img')).toHaveCount(1);
+    await pasteImage(alice.page, { onlyAsItem: true });
+    await expect(alice.page.locator('.preview-pane img')).toHaveCount(2);
+});
+
+test('pasting an image when uploads are off explains why nothing happens', async ({ browser }) => {
+    writeConfig({ uploads: { mode: 'off' } });
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+
+    await pasteImage(alice.page, { onlyAsItem: false });
+    await expect(alice.page.getByRole('status')).toContainText('Image uploads are switched off');
+    expect(await alice.page.evaluate(() => window.phpadSync.text.toString())).not.toContain('/img/');
+});

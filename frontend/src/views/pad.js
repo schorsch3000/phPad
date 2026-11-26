@@ -280,7 +280,7 @@ export function padView(root, me, padId) {
             () => {
                 editor = createEditor(editorPane, sync, {
                     readOnly: !canWrite,
-                    onPaste: canUpload ? upload : undefined,
+                    onPaste: canUpload ? upload : explainNoUpload,
                 });
                 scrolling = coupleScrolling(editor, previewPane, () => main.dataset.view === 'split');
                 timers.push(() => scrolling.dispose());
@@ -335,6 +335,13 @@ export function padView(root, me, padId) {
             upload([...fileInput.files]);
             fileInput.value = '';
         });
+        // pasting an image when uploads are not possible: say why instead of silently doing nothing
+        function explainNoUpload() {
+            if (!canWrite) toast('This pad is read-only for you, so images cannot be pasted.');
+            else if (me.role === 'anon') toast('Log in to paste images.');
+            else toast('Image uploads are switched off on this server ("uploads" in config.json).');
+        }
+
         async function upload(files) {
             for (const file of files) {
                 const form = new FormData();
