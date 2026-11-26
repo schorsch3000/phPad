@@ -353,3 +353,65 @@ test('in split view, editor and preview scroll together in both directions', asy
     await expect.poll(async () => Math.abs((await previewTop()) - (await editorTop()))).toBeLessThanOrEqual(1);
     expect(await previewTop()).toBeGreaterThan(20);
 });
+
+test('code blocks have line numbers (start settable with ```lang=N) and a copy button', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await alice.context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const text = [
+        '```bash=100',
+        '# this should be line 100',
+        'echo "hello"',
+        '/* not a comment in bash */',
+        '```',
+        '',
+        '```js',
+        '/* a comment',
+        '   over two lines */',
+        'const a = 1;',
+        '```',
+        '',
+        '```=7',
+        'plain text',
+        '```',
+        '',
+        '---',
+        '',
+        '```python=3',
+        'print(1)',
+        '```',
+    ].join('\n');
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
+
+    const blocks = alice.page.locator('.preview-pane pre.code-block');
+    await expect(blocks).toHaveCount(4);
+    await expect(blocks.nth(0).locator('.code-lines')).toHaveText('100\n101\n102');
+    await expect(blocks.nth(1).locator('.code-lines')).toHaveText('1\n2\n3');
+    await expect(blocks.nth(2).locator('.code-lines')).toHaveText('7');
+    // a comment spanning two lines stays one highlighted element
+    await expect(blocks.nth(1).locator('.hljs-comment')).toHaveText('/* a comment\n   over two lines */');
+
+    // copying gives the code without line numbers
+    await blocks.nth(0).hover();
+    await blocks.nth(0).getByRole('button', { name: 'Copy code' }).click();
+    expect(await alice.page.evaluate(() => navigator.clipboard.readText())).toBe(
+        '# this should be line 100\necho "hello"\n/* not a comment in bash */\n',
+    );
+
+    // the editor still highlights ```bash=100 as bash: the comment gets a color of its own
+    const colors = await alice.page.evaluate(() => {
+        const line = [...document.querySelectorAll('.cm-line')].find((l) => l.textContent.startsWith('# this should'));
+        const span = line.querySelector('span');
+        return { span: span && getComputedStyle(span).color, line: getComputedStyle(line).color };
+    });
+    expect(colors.span).not.toBeNull();
+    expect(colors.span).not.toBe(colors.line);
+
+    // in the presentation: line numbers, but no copy button
+    await alice.page.getByRole('button', { name: 'Present', exact: true }).click();
+    await expect(alice.page.locator('.slide pre.code-block').first().locator('.code-lines')).toHaveText(
+        '100\n101\n102',
+    );
+    await expect(alice.page.locator('.slide .copy-btn')).toHaveCount(0);
+});

@@ -176,7 +176,7 @@ Besides normal Markdown, pads support:
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tables                   | `\| Name \| Qty \|`, then `\|---\|---:\|`, then rows                                                                                                     |
 | Checkboxes               | `[ ]` and `[x]` anywhere: in lists (`- [ ] open`), table cells or mid-sentence. People who may edit can click them, which changes the text for everyone. |
-| Code with highlighting   | three backticks plus a language, e.g. ` ```php `                                                                                                         |
+| Code with highlighting   | three backticks plus a language, e.g. ` ```php `. Lines are numbered; ` ```bash=100 ` starts at 100. A button copies the code.                           |
 | Footnotes                | `text[^1]`, and somewhere `[^1]: the note`                                                                                                               |
 | Highlight, strikethrough | `==marked==`, `~~gone~~`                                                                                                                                 |
 | Subscript, superscript   | `H~2~O`, `x^2^`                                                                                                                                          |

@@ -63,7 +63,7 @@ export function historyDrawer(sync, canWrite) {
             selected = text;
             for (const b of list.querySelectorAll('.history-item'))
                 b.classList.toggle('selected', b.dataset.id === String(cp.id));
-            renderInto(preview, text);
+            renderInto(preview, text, { copyButtons: true });
             restoreBtn.disabled = false;
         } catch (err) {
             toast(err.message);

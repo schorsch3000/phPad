@@ -15,7 +15,13 @@ import {
     rectangularSelection,
 } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
-import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching } from '@codemirror/language';
+import {
+    syntaxHighlighting,
+    HighlightStyle,
+    indentOnInput,
+    bracketMatching,
+    LanguageDescription,
+} from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -65,6 +71,11 @@ const highlight = HighlightStyle.define([
     { tag: [t.tagName], color: 'var(--tok-keyword)' },
 ]);
 
+/** ```bash=100 names the language "bash"; the "=100" (first line number) is not part of it. */
+function codeLanguage(info) {
+    return LanguageDescription.matchLanguageName(languages, info.replace(/=.*$/, '').trim(), true);
+}
+
 /**
  * @param {HTMLElement} parent
  * @param {import('./sync.js').PadSync} sync
@@ -90,7 +101,7 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 highlightActiveLine(),
                 highlightSelectionMatches(),
                 keymap.of([...yUndoManagerKeymap, ...defaultKeymap, ...searchKeymap, indentWithTab]),
-                markdown({ base: markdownLanguage, codeLanguages: languages }), // GitHub flavour: tables, ~~strike~~, task lists
+                markdown({ base: markdownLanguage, codeLanguages: codeLanguage }), // GitHub flavour: tables, ~~strike~~, task lists
                 EditorView.lineWrapping,
                 yCollab(sync.text, sync.awareness, { undoManager }),
                 EditorState.readOnly.of(readOnly),

@@ -13,23 +13,37 @@ import mark from 'markdown-it-mark';
 import sub from 'markdown-it-sub';
 import sup from 'markdown-it-sup';
 import { checkboxes } from './checkboxes.js';
+import { h, icon } from './dom.js';
 import { sourceLines } from './scrollsync.js';
 
-const md = new MarkdownIt({
-    html: true,
-    linkify: true,
-    typographer: true,
-    // ```lang blocks with a known language are highlighted; others stay plain (markdown-it escapes them)
-    highlight(code, lang) {
-        const language = lang && hljs.getLanguage(lang) ? lang : null;
-        if (!language) return '';
+const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
+
+/** "bash=100" -> {lang: 'bash', start: 100}; "bash" and "bash=" start at 1 (HedgeDoc syntax). */
+export function parseFenceInfo(info) {
+    const m = /^([^\s=]*)(?:=(\d*))?/.exec(info.trim());
+    return { lang: m[1], start: m[2] ? Math.min(Number(m[2]), 1e9) : 1 };
+}
+
+// Code blocks: highlighted (when the language is known) with a line number column beside the code.
+// The numbers are a separate column instead of being woven into the lines, so highlighting that
+// spans several lines (block comments, multi-line strings) stays intact.
+md.renderer.rules.fence = (tokens, idx, _options, _env, slf) => {
+    const token = tokens[idx];
+    const { lang, start } = parseFenceInfo(token.info);
+    const code = token.content;
+    let html = md.utils.escapeHtml(code);
+    if (lang && hljs.getLanguage(lang)) {
         try {
-            return hljs.highlight(code, { language, ignoreIllegals: true }).value;
+            html = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
         } catch {
-            return '';
+            // keep the escaped plain text
         }
-    },
-});
+    }
+    const lines = code.replace(/\n$/, '').split('\n').length;
+    const numbers = Array.from({ length: lines }, (_, i) => start + i).join('\n');
+    const langClass = lang ? ` class="language-${md.utils.escapeHtml(lang)}"` : '';
+    return `<pre class="code-block"${slf.renderAttrs(token)}><span class="code-lines" aria-hidden="true">${numbers}</span><code${langClass}>${html}</code></pre>\n`;
+};
 
 // Extensions beyond CommonMark. Tables and ~~strikethrough~~ are built into markdown-it.
 md.use(footnote) // text[^1] ... [^1]: note
@@ -78,9 +92,13 @@ export function splitSlides(text) {
  * Puts sanitized HTML into el; images that fail to load (expired uploads) become a placeholder.
  * With onToggle, checkboxes can be clicked: onToggle(start, end, index, checked) gets the box's
  * position in the source (see checkboxes.js). Without it they are display-only.
+ * With copyButtons, code blocks get a button that copies their code (not in presentations).
  */
-export function renderInto(el, text, { onToggle } = {}) {
+export function renderInto(el, text, { onToggle, copyButtons = false } = {}) {
     el.innerHTML = renderMarkdown(text);
+    if (copyButtons) {
+        for (const pre of el.querySelectorAll('pre.code-block')) pre.append(copyButton(pre.querySelector('code')));
+    }
     for (const box of el.querySelectorAll('input.task-box')) {
         if (!onToggle) {
             box.disabled = true;
@@ -102,4 +120,27 @@ export function renderInto(el, text, { onToggle } = {}) {
             { once: true },
         );
     }
+}
+
+function copyButton(code) {
+    const button = h(
+        'button',
+        { type: 'button', class: 'icon-btn copy-btn', 'aria-label': 'Copy code', title: 'Copy code' },
+        icon('copy', 14),
+    );
+    button.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(code.textContent);
+            button.replaceChildren(icon('check', 14));
+            button.setAttribute('aria-label', 'Copied');
+            setTimeout(() => {
+                button.replaceChildren(icon('copy', 14));
+                button.setAttribute('aria-label', 'Copy code');
+            }, 1500);
+        } catch {
+            // clipboard unavailable (insecure context, permission denied): select the code instead
+            getSelection()?.selectAllChildren(code);
+        }
+    });
+    return button;
 }

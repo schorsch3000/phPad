@@ -881,6 +881,48 @@ button.avatar {
     padding: 0;
     color: var(--text);
 }
+/* code blocks: line number column + code, copy button in the corner */
+.markdown pre.code-block {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0;
+    overflow: hidden;
+}
+.markdown pre.code-block > code {
+    display: block;
+    padding: 12px 14px;
+    overflow-x: auto;
+    white-space: pre;
+}
+.markdown .code-lines {
+    padding: 12px 10px 12px 12px;
+    border-right: 1px solid var(--border);
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 0.9em;
+    text-align: right;
+    white-space: pre;
+    user-select: none;
+}
+.markdown .copy-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.markdown pre.code-block:hover .copy-btn,
+.markdown .copy-btn:focus-visible {
+    opacity: 1;
+}
+@media (hover: none) {
+    .markdown .copy-btn {
+        opacity: 1;
+    }
+}
 
 /* highlight.js token classes in rendered code blocks */
 .hljs-keyword,

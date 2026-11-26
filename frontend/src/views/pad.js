@@ -197,7 +197,10 @@ export function padView(root, me, padId) {
             clearTimeout(previewTimer);
             previewTimer = null;
             if (main.dataset.view !== 'editor') {
-                renderInto(preview, sync.text.toString(), canWrite ? { onToggle: toggleBox } : {});
+                renderInto(preview, sync.text.toString(), {
+                    onToggle: canWrite ? toggleBox : undefined,
+                    copyButtons: true,
+                });
                 scrolling?.sync();
             }
         }
