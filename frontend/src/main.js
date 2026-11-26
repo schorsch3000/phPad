@@ -1,4 +1,10 @@
-import '@fontsource-variable/inter/wght.css';
+// self-hosted fonts (bundled, no requests to font services): Fira Sans for the UI, Fira Code for code
+import '@fontsource/fira-sans/400.css';
+import '@fontsource/fira-sans/400-italic.css';
+import '@fontsource/fira-sans/500.css';
+import '@fontsource/fira-sans/600.css';
+import '@fontsource/fira-sans/700.css';
+import '@fontsource-variable/fira-code/wght.css';
 import './style.css';
 import { loadMe } from './api.js';
 import { applyCodeTheme } from './theme.js';

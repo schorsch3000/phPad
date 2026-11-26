@@ -36,8 +36,8 @@
     --slide-bg: #ffffff;
     --slide-fg: #18181b;
     --stage: #18181b;
-    --sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    --mono: ui-monospace, 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+    --sans: 'Fira Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --mono: 'Fira Code Variable', 'Fira Code', ui-monospace, Menlo, Consolas, monospace;
     color-scheme: light dark;
 }
 

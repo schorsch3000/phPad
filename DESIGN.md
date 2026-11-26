@@ -70,6 +70,7 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 
 - Normal mode has three views: editor only, editor + preview, preview only.
 - UI style: modern but simple, not fancy. Clean typography, plenty of whitespace, few colors, no heavy animations or UI framework.
+- Fonts: Fira Sans for the UI and rendered text, Fira Code (with its ligatures) for the editor and code. Both are self-hosted from the build (Fontsource packages), so no requests go to font services.
 - Accent color from the PHP logo palette (`#474A8A`, `#787CB5`, `#B0B3D6`), used sparingly: primary buttons, links, focus ring, the active view button, text selection, info boxes, the "ph" in the logo, the favicon and a 3 px line at the top of the header. Light mode uses `#474A8A` (white text on buttons), dark mode `#B0B3D6` (dark text on buttons); `#787CB5` is the top line and selection. Neutral grays and status colors (green synced, red live) stay as they are.
 - Dark mode follows the system setting (`prefers-color-scheme`). There is no manual toggle. All colors are CSS variables with a light and a dark set. The presentation stage is always dark; the slide itself follows the theme.
 - The approved look is the mockup at https://claude.ai/artifact/FdMCEN7t1CLf8itxJbktxW (main screen, presentation viewer, join dialog).
