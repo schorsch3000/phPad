@@ -171,19 +171,19 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 
 Besides normal Markdown, pads support:
 
-| Feature                  | Syntax                                                        |
-| ------------------------ | ------------------------------------------------------------- |
-| Tables                   | `\| Name \| Qty \|`, then `\|---\|---:\|`, then rows          |
-| Task lists               | `- [ ] open`, `- [x] done`                                    |
-| Code with highlighting   | three backticks plus a language, e.g. ` ```php `              |
-| Footnotes                | `text[^1]`, and somewhere `[^1]: the note`                    |
-| Highlight, strikethrough | `==marked==`, `~~gone~~`                                      |
-| Subscript, superscript   | `H~2~O`, `x^2^`                                               |
-| Emoji                    | `:smile:`, `:tada:`                                           |
-| Boxes                    | `:::info Title` … `:::` (also `success`, `warning`, `danger`) |
-| Definition lists         | a term, then a line starting with `: `                        |
-| Abbreviations            | `*[HTML]: Hyper Text Markup Language`                         |
-| Slides                   | a line with only `---` starts a new slide                     |
+| Feature                  | Syntax                                                                                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tables                   | `\| Name \| Qty \|`, then `\|---\|---:\|`, then rows                                                                                                     |
+| Checkboxes               | `[ ]` and `[x]` anywhere: in lists (`- [ ] open`), table cells or mid-sentence. People who may edit can click them, which changes the text for everyone. |
+| Code with highlighting   | three backticks plus a language, e.g. ` ```php `                                                                                                         |
+| Footnotes                | `text[^1]`, and somewhere `[^1]: the note`                                                                                                               |
+| Highlight, strikethrough | `==marked==`, `~~gone~~`                                                                                                                                 |
+| Subscript, superscript   | `H~2~O`, `x^2^`                                                                                                                                          |
+| Emoji                    | `:smile:`, `:tada:`                                                                                                                                      |
+| Boxes                    | `:::info Title` … `:::` (also `success`, `warning`, `danger`)                                                                                            |
+| Definition lists         | a term, then a line starting with `: `                                                                                                                   |
+| Abbreviations            | `*[HTML]: Hyper Text Markup Language`                                                                                                                    |
+| Slides                   | a line with only `---` starts a new slide                                                                                                                |
 
 ### Updating
 
