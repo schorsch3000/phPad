@@ -10,18 +10,20 @@ use PDO;
  * Pads, their Yjs update log and their history checkpoints.
  * The server never interprets Yjs data; it only stores and returns the bytes.
  */
-final class PadStore
+final readonly class PadStore
 {
-    public const ID_PATTERN = '/^[A-Za-z0-9_-]{22}$/';
+    public const string ID_PATTERN = '/^[A-Za-z0-9_-]{22}$/';
 
-    public function __construct(private readonly PDO $db)
-    {
-    }
+    public function __construct(
+        private PDO $db
+    ) {}
 
     public function create(int $now): string
     {
-        $id = Http::randomId(16); // 22 characters, also valid in nchan channel names
-        $this->db->prepare('INSERT INTO pads (id, title, created_at, updated_at) VALUES (?, \'\', ?, ?)')
+        $id = Http::randomId(16);  // 22 characters, also valid in nchan channel names
+        $this
+            ->db
+            ->prepare("INSERT INTO pads (id, title, created_at, updated_at) VALUES (?, '', ?, ?)")
             ->execute([$id, $now, $now]);
         return $id;
     }
@@ -69,7 +71,9 @@ final class PadStore
         return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
     }
 
-    /** Stores one Yjs update and returns its sequence number. */
+    /**
+     * Stores one Yjs update and returns its sequence number.
+     */
     public function appendUpdate(string $id, string $data, int $now): int
     {
         return $this->appendUpdates($id, [$data], $now)[0];
@@ -156,7 +160,9 @@ final class PadStore
         }
     }
 
-    /** @return list<array{id: int, kind: string, created_at: int, title: string}> */
+    /**
+     * @return list<array{id: int, kind: string, created_at: int, title: string}>
+     */
     public function checkpoints(string $id): array
     {
         $stmt = $this->db->prepare('SELECT id, kind, created_at, text FROM checkpoints WHERE pad_id = ? ORDER BY created_at DESC, id DESC');
@@ -176,13 +182,18 @@ final class PadStore
         return $text === false ? null : (string) $text;
     }
 
-    /** @return list<array{id: string, title: string, created_at: int, updated_at: int}> */
+    /**
+     * @return list<array{id: string, title: string, created_at: int, updated_at: int}>
+     */
     public function all(): array
     {
         $stmt = $this->db->prepare('SELECT id, title, created_at, updated_at FROM pads ORDER BY updated_at DESC');
         $stmt->execute();
         return array_values(array_map(static fn(array $r): array => [
-            'id' => $r['id'], 'title' => $r['title'], 'created_at' => (int) $r['created_at'], 'updated_at' => (int) $r['updated_at'],
+            'id' => $r['id'],
+            'title' => $r['title'],
+            'created_at' => (int) $r['created_at'],
+            'updated_at' => (int) $r['updated_at'],
         ], $stmt->fetchAll()));
     }
 
@@ -200,7 +211,9 @@ final class PadStore
         return $uploads;
     }
 
-    /** The first level-1 heading, or '' if there is none. */
+    /**
+     * The first level-1 heading, or '' if there is none.
+     */
     public static function titleOf(string $text): string
     {
         if (preg_match('/^#[ \t]+(.+?)[ \t#]*$/m', $text, $m)) {

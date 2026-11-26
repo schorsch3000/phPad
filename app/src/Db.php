@@ -14,7 +14,7 @@ final class Db
     public static function open(string $file, string $migrationsDir): PDO
     {
         $pdo = new PDO('sqlite:' . $file, options: [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
         $pdo->exec('PRAGMA busy_timeout = 5000');
@@ -24,7 +24,9 @@ final class Db
         return $pdo;
     }
 
-    /** Applies missing migrations. Cheap when nothing is pending; safe when several requests race. */
+    /**
+     * Applies missing migrations. Cheap when nothing is pending; safe when several requests race.
+     */
     public static function migrate(PDO $pdo, string $dir): void
     {
         $files = glob($dir . '/[0-9][0-9][0-9]_*.sql') ?: [];
@@ -63,7 +65,7 @@ final class Db
             $stmt->execute();
             return (int) $stmt->fetchColumn();
         } catch (\PDOException) {
-            return 0; // table does not exist yet
+            return 0;  // table does not exist yet
         }
     }
 }

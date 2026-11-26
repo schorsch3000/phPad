@@ -14,7 +14,14 @@ export function joinDialog(me, { askName = true, forcePassword = false } = {}) {
         const needsPassword = me.role === 'anon' && (forcePassword || me.access !== 'public');
         const { color } = getColor();
 
-        const nameInput = h('input', { id: 'join-name', type: 'text', value: getName(), maxlength: 40, autocomplete: 'nickname', required: true });
+        const nameInput = h('input', {
+            id: 'join-name',
+            type: 'text',
+            value: getName(),
+            maxlength: 40,
+            autocomplete: 'nickname',
+            required: true,
+        });
         const passwordInput = h('input', { id: 'join-password', type: 'password', autocomplete: 'current-password' });
         const error = h('p', { class: 'form-error', role: 'alert' });
 
@@ -22,26 +29,48 @@ export function joinDialog(me, { askName = true, forcePassword = false } = {}) {
             ? 'This server is private. The password is needed to read and edit.'
             : 'Needed to edit on this server. You stay logged in on this device.';
 
-        const form = h('form', { class: 'card join', 'aria-labelledby': 'join-title' },
-            h('div', { class: 'stack-6' },
+        const form = h(
+            'form',
+            { class: 'card join', 'aria-labelledby': 'join-title' },
+            h(
+                'div',
+                { class: 'stack-6' },
                 h('h1', { id: 'join-title' }, askName ? 'Join pad' : 'Log in'),
                 askName && h('p', { class: 'muted' }, 'Others see your name next to your cursor.'),
             ),
-            askName && h('div', { class: 'field' },
-                h('label', { for: 'join-name' }, 'Your name'),
-                h('div', { class: 'row-8' },
-                    nameInput,
-                    h('span', { class: 'swatch', style: `background:${color}`, role: 'img', 'aria-label': 'Your cursor color', title: 'Your cursor color' }),
+            askName &&
+                h(
+                    'div',
+                    { class: 'field' },
+                    h('label', { for: 'join-name' }, 'Your name'),
+                    h(
+                        'div',
+                        { class: 'row-8' },
+                        nameInput,
+                        h('span', {
+                            class: 'swatch',
+                            style: `background:${color}`,
+                            role: 'img',
+                            'aria-label': 'Your cursor color',
+                            title: 'Your cursor color',
+                        }),
+                    ),
                 ),
-            ),
-            needsPassword && h('div', { class: `field${askName ? ' separated' : ''}` },
-                h('label', { for: 'join-password' }, 'Password'),
-                passwordInput,
-                h('span', { class: 'hint' }, passwordHint),
-            ),
+            needsPassword &&
+                h(
+                    'div',
+                    { class: `field${askName ? ' separated' : ''}` },
+                    h('label', { for: 'join-password' }, 'Password'),
+                    passwordInput,
+                    h('span', { class: 'hint' }, passwordHint),
+                ),
             error,
-            h('div', { class: 'actions' },
-                needsPassword && me.can_read && h('button', { type: 'button', class: 'btn', onclick: () => finish(false) }, 'Read only'),
+            h(
+                'div',
+                { class: 'actions' },
+                needsPassword &&
+                    me.can_read &&
+                    h('button', { type: 'button', class: 'btn', onclick: () => finish(false) }, 'Read only'),
                 h('button', { type: 'submit', class: 'btn primary' }, needsPassword && !askName ? 'Log in' : 'Join'),
             ),
         );
@@ -66,7 +95,8 @@ export function joinDialog(me, { askName = true, forcePassword = false } = {}) {
                     await api('/api/login', { method: 'POST', json: { password: passwordInput.value } });
                     current = await loadMe();
                 } catch (err) {
-                    error.textContent = err.status === 429 ? 'Too many attempts. Wait a few minutes.' : 'Wrong password.';
+                    error.textContent =
+                        err.status === 429 ? 'Too many attempts. Wait a few minutes.' : 'Wrong password.';
                     passwordInput.select();
                     return;
                 }
@@ -89,10 +119,21 @@ export function joinDialog(me, { askName = true, forcePassword = false } = {}) {
 /** Lets the user change their display name later. Resolves with the new name, or null if cancelled. */
 export function nameDialog() {
     return new Promise((resolve) => {
-        const input = h('input', { id: 'rename', type: 'text', value: getName(), maxlength: 40, autocomplete: 'nickname', required: true });
-        const form = h('form', { class: 'modal-body stack-12' },
+        const input = h('input', {
+            id: 'rename',
+            type: 'text',
+            value: getName(),
+            maxlength: 40,
+            autocomplete: 'nickname',
+            required: true,
+        });
+        const form = h(
+            'form',
+            { class: 'modal-body stack-12' },
             h('div', { class: 'field' }, h('label', { for: 'rename' }, 'Your name'), input),
-            h('div', { class: 'actions' },
+            h(
+                'div',
+                { class: 'actions' },
                 h('button', { type: 'button', class: 'btn', onclick: () => dialog.close() }, 'Cancel'),
                 h('button', { type: 'submit', class: 'btn primary' }, 'Save'),
             ),

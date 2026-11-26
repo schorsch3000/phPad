@@ -1,4 +1,15 @@
-import { createPad, editorText, expect, login, newUser, resetConfig, startNginx, stopNginx, test, typeInEditor } from './helpers.js';
+import {
+    createPad,
+    editorText,
+    expect,
+    login,
+    newUser,
+    resetConfig,
+    startNginx,
+    stopNginx,
+    test,
+    typeInEditor,
+} from './helpers.js';
 
 test.beforeEach(resetConfig);
 test.afterEach(() => startNginx()); // in case a test failed while nginx was down
@@ -19,7 +30,12 @@ test('an nginx restart loses nothing: edits made while it was down arrive afterw
     await expect(alice.page.locator('.status')).toContainText('Offline');
 
     // closing the tab now would lose the edit: the browser asks first
-    const asked = new Promise((resolve) => alice.page.once('dialog', (d) => { resolve(d.type()); d.dismiss(); }));
+    const asked = new Promise((resolve) =>
+        alice.page.once('dialog', (d) => {
+            resolve(d.type());
+            d.dismiss();
+        }),
+    );
     await alice.page.close({ runBeforeUnload: true });
     expect(await asked).toBe('beforeunload');
 
@@ -43,7 +59,9 @@ test('a change too large for one nchan message still reaches everyone', async ({
         const lines = Array.from({ length: 2000 }, (_, i) => `line ${i} ${'x'.repeat(40)}`);
         window.phpadSync.text.insert(0, `# Big paste\n${lines.join('\n')}\nEND OF PASTE\n`);
     });
-    await expect.poll(() => bob.page.evaluate(() => window.phpadSync.text.toString().includes('END OF PASTE'))).toBe(true);
+    await expect
+        .poll(() => bob.page.evaluate(() => window.phpadSync.text.toString().includes('END OF PASTE')))
+        .toBe(true);
     await expect(bob.page.locator('.preview-pane h1')).toHaveText('Big paste');
 });
 

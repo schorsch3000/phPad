@@ -1,5 +1,16 @@
 import { readFileSync } from 'node:fs';
-import { createPad, DATA, editorText, expect, login, newUser, resetConfig, test, typeInEditor, writeConfig } from './helpers.js';
+import {
+    createPad,
+    DATA,
+    editorText,
+    expect,
+    login,
+    newUser,
+    resetConfig,
+    test,
+    typeInEditor,
+    writeConfig,
+} from './helpers.js';
 
 test.beforeEach(resetConfig);
 
@@ -71,7 +82,11 @@ test('wrong passwords are rate limited', async ({ browser }) => {
     const statuses = await page.evaluate(async () => {
         const out = [];
         for (let i = 0; i < 12; i++) {
-            const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"password":"guess"}' });
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{"password":"guess"}',
+            });
             out.push(res.status);
         }
         return out;

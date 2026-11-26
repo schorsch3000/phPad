@@ -10,29 +10,29 @@ use PHPUnit\Framework\TestCase;
 
 final class AuthTest extends TestCase
 {
-    private const NOW = 1_800_000_000;
+    private const int NOW = 1_800_000_000;
 
     /**
      * @param list<string> $user
      * @param list<string> $admin
      */
-    private static function config(array $user, array $admin = [], string $secret = 'secret-secret-secret-secret-secret', string $access = 'public-read'): Config
+    private function config(array $user, array $admin = [], string $secret = 'secret-secret-secret-secret-secret', string $access = 'public-read'): Config
     {
         return Config::fromArray([
-            'access'        => $access,
+            'access' => $access,
             'server_secret' => $secret,
-            'passwords'     => ['user' => $user, 'admin' => $admin],
+            'passwords' => ['user' => $user, 'admin' => $admin],
         ]);
     }
 
-    private static function hash(string $password): string
+    private function hash(string $password): string
     {
         return password_hash($password, PASSWORD_DEFAULT, ['cost' => 4]);
     }
 
     public function testValidPasswordGivesCookieWithRole(): void
     {
-        $auth = new Auth(self::config([self::hash('old'), self::hash('new')], [self::hash('boss')]));
+        $auth = new Auth($this->config([$this->hash('old'), $this->hash('new')], [$this->hash('boss')]));
 
         self::assertSame(Auth::USER, $auth->role($auth->login('new', self::NOW), self::NOW));
         self::assertSame(Auth::ADMIN, $auth->role($auth->login('boss', self::NOW), self::NOW));
@@ -41,29 +41,29 @@ final class AuthTest extends TestCase
 
     public function testRemovingThePasswordInvalidatesItsCookies(): void
     {
-        $old = self::hash('old');
-        $new = self::hash('new');
-        $cookieOld = (new Auth(self::config([$old, $new])))->login('old', self::NOW);
-        $cookieNew = (new Auth(self::config([$old, $new])))->login('new', self::NOW);
+        $old = $this->hash('old');
+        $new = $this->hash('new');
+        $cookieOld = new Auth($this->config([$old, $new]))->login('old', self::NOW);
+        $cookieNew = new Auth($this->config([$old, $new]))->login('new', self::NOW);
 
-        $rotated = new Auth(self::config([$new]));
+        $rotated = new Auth($this->config([$new]));
         self::assertSame(Auth::ANON, $rotated->role($cookieOld, self::NOW));
         self::assertSame(Auth::USER, $rotated->role($cookieNew, self::NOW));
     }
 
     public function testChangingTheSecretLogsEveryoneOut(): void
     {
-        $hash = self::hash('pw');
-        $cookie = (new Auth(self::config([$hash])))->login('pw', self::NOW);
+        $hash = $this->hash('pw');
+        $cookie = new Auth($this->config([$hash]))->login('pw', self::NOW);
 
-        $auth = new Auth(self::config([$hash], secret: 'another-secret-another-secret-xx'));
+        $auth = new Auth($this->config([$hash], secret: 'another-secret-another-secret-xx'));
         self::assertSame(Auth::ANON, $auth->role($cookie, self::NOW));
     }
 
     public function testTamperedOrExpiredCookiesAreRejected(): void
     {
-        $hash = self::hash('pw');
-        $auth = new Auth(self::config([$hash], [$hash]));
+        $hash = $this->hash('pw');
+        $auth = new Auth($this->config([$hash], [$hash]));
         $cookie = (string) $auth->login('pw', self::NOW);
         self::assertStringStartsWith('admin.', $cookie);
 
@@ -76,7 +76,7 @@ final class AuthTest extends TestCase
 
     public function testCsrfTokenOnlyForValidCookies(): void
     {
-        $auth = new Auth(self::config([self::hash('pw')]));
+        $auth = new Auth($this->config([$this->hash('pw')]));
         $cookie = $auth->login('pw', self::NOW);
 
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $auth->csrfToken($cookie, self::NOW));
@@ -92,7 +92,7 @@ final class AuthTest extends TestCase
             ['private', false, false, true, true],
         ];
         foreach ($cases as [$access, $anonRead, $anonWrite, $userRead, $userWrite]) {
-            $auth = new Auth(self::config([], access: $access));
+            $auth = new Auth($this->config([], access: $access));
             self::assertSame($anonRead, $auth->canRead(Auth::ANON), $access);
             self::assertSame($anonWrite, $auth->canWrite(Auth::ANON), $access);
             self::assertSame($userRead, $auth->canRead(Auth::USER), $access);

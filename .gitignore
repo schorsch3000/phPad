@@ -10,3 +10,4 @@
 /dev/deploy.env
 /core.*
 /.envrc
+/tools/

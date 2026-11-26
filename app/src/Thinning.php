@@ -22,21 +22,21 @@ final class Thinning
 
         $seen = [];
         $delete = [];
-        foreach ($checkpoints as $i => $cp) {
+        foreach ($checkpoints as $cp) {
             $ageDays = ($now - $cp['created_at']) / 86400;
             if ($ageDays < $keepAllDays) {
                 continue;
             }
             $format = match (true) {
-                $ageDays < $dailyDays  => 'Y-m-d',
+                $ageDays < $dailyDays => 'Y-m-d',
                 $ageDays < $weeklyDays => 'o-\WW',
-                default                => 'Y-m',
+                default => 'Y-m',
             };
             $bucket = gmdate($format, $cp['created_at']);
             if (isset($seen[$bucket])) {
                 $delete[] = $cp['id'];
             } else {
-                $seen[$bucket] = true; // newest in this bucket, because the list is sorted newest first
+                $seen[$bucket] = true;  // newest in this bucket, because the list is sorted newest first
             }
         }
         return $delete;

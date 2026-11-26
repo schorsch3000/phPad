@@ -10,25 +10,31 @@ use PDO;
  * A running presentation of a pad. Only the browser holding the control token may change slides.
  * There is no server process watching it: a presentation without a heartbeat for TIMEOUT seconds counts as ended.
  */
-final class Presentations
+final readonly class Presentations
 {
-    public const TIMEOUT = 30;
+    public const int TIMEOUT = 30;
 
-    public function __construct(private readonly PDO $db)
-    {
-    }
+    public function __construct(
+        private PDO $db
+    ) {}
 
-    /** @return array{id: string, token: string} */
+    /**
+     * @return array{id: string, token: string}
+     */
     public function start(string $padId, int $now): array
     {
         $id = Http::randomId(16);
         $token = Http::randomId(24);
-        $this->db->prepare('INSERT INTO presentations (id, pad_id, control_hash, slide, heartbeat_at, created_at) VALUES (?, ?, ?, 0, ?, ?)')
+        $this
+            ->db
+            ->prepare('INSERT INTO presentations (id, pad_id, control_hash, slide, heartbeat_at, created_at) VALUES (?, ?, ?, 0, ?, ?)')
             ->execute([$id, $padId, hash('sha256', $token), $now, $now]);
         return ['id' => $id, 'token' => $token];
     }
 
-    /** @return array{pad_id: string, slide: int, ended: bool}|null */
+    /**
+     * @return array{pad_id: string, slide: int, ended: bool}|null
+     */
     public function get(string $id, int $now): ?array
     {
         if (!preg_match(PadStore::ID_PATTERN, $id)) {
@@ -42,12 +48,14 @@ final class Presentations
         }
         return [
             'pad_id' => $row['pad_id'],
-            'slide'  => (int) $row['slide'],
-            'ended'  => $row['ended_at'] !== null || (int) $row['heartbeat_at'] < $now - self::TIMEOUT,
+            'slide' => (int) $row['slide'],
+            'ended' => $row['ended_at'] !== null || (int) $row['heartbeat_at'] < $now - self::TIMEOUT,
         ];
     }
 
-    /** Checks the control token and that the presentation is still running; throws otherwise. */
+    /**
+     * Checks the control token and that the presentation is still running; throws otherwise.
+     */
     public function control(string $id, mixed $token, int $now): void
     {
         $stmt = $this->db->prepare('SELECT control_hash, heartbeat_at, ended_at FROM presentations WHERE id = ?');
@@ -76,7 +84,9 @@ final class Presentations
         $this->db->prepare('UPDATE presentations SET ended_at = ? WHERE id = ? AND ended_at IS NULL')->execute([$now, $id]);
     }
 
-    /** Removes presentations that ended (explicitly or by timeout) more than a day ago. */
+    /**
+     * Removes presentations that ended (explicitly or by timeout) more than a day ago.
+     */
     public function purge(int $now): void
     {
         // bound as integer: COALESCE() has no column affinity, so a string parameter would compare as text

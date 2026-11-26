@@ -4,8 +4,15 @@
 import * as Y from 'yjs';
 import { EditorState } from '@codemirror/state';
 import {
-    EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
-    drawSelection, dropCursor, highlightSpecialChars, rectangularSelection,
+    EditorView,
+    keymap,
+    lineNumbers,
+    highlightActiveLine,
+    highlightActiveLineGutter,
+    drawSelection,
+    dropCursor,
+    highlightSpecialChars,
+    rectangularSelection,
 } from '@codemirror/view';
 import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching } from '@codemirror/language';
@@ -24,7 +31,15 @@ const theme = EditorView.theme({
     '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--active-line)' },
     '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--text)' },
     '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--selection) !important' },
-    '.cm-ySelectionInfo': { fontFamily: 'var(--sans)', fontSize: '11px', fontWeight: '500', padding: '1px 6px', borderRadius: '4px 4px 4px 0', opacity: '1', top: '-1.3em' },
+    '.cm-ySelectionInfo': {
+        fontFamily: 'var(--sans)',
+        fontSize: '11px',
+        fontWeight: '500',
+        padding: '1px 6px',
+        borderRadius: '4px 4px 4px 0',
+        opacity: '1',
+        top: '-1.3em',
+    },
 });
 
 /** Markdown source highlighting: structure through weight and muted markup, colors from the theme tokens. */
@@ -83,7 +98,9 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
                 EditorView.domEventHandlers({
                     paste(event) {
-                        const files = [...(event.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+                        const files = [...(event.clipboardData?.files || [])].filter((f) =>
+                            f.type.startsWith('image/'),
+                        );
                         if (files.length && onPaste) {
                             event.preventDefault();
                             onPaste(files);

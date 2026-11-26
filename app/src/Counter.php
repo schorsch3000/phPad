@@ -10,12 +10,13 @@ use PDO;
  * Fixed-window counters for rate limiting. Uses APCu when it is installed and enabled,
  * otherwise a table in SQLite, so limits work either way; APCu just saves the database writes.
  */
-final class Counter
+final readonly class Counter
 {
-    private readonly bool $apcu;
+    private bool $apcu;
 
-    public function __construct(private readonly PDO $db)
-    {
+    public function __construct(
+        private PDO $db
+    ) {
         $this->apcu = function_exists('apcu_enabled') && apcu_enabled();
     }
 

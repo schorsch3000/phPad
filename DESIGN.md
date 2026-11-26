@@ -14,9 +14,9 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 ## Access and auth
 
 - There is one access level for the whole installation, set in the config:
-  1. fully public
-  2. anyone can read, writing needs a login
-  3. fully private, reading also needs a login
+    1. fully public
+    2. anyone can read, writing needs a login
+    3. fully private, reading also needs a login
 - There are two roles, `user` and `admin`. Each role has its own list of valid passwords. Admins can do everything users can.
 - Several passwords per role are valid at the same time, which allows rolling password changes.
 - Uploading images always needs a login, whatever the access level.
@@ -26,8 +26,8 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 
 - Logins use a long-lived cookie (for example one year). The cookie is not a PHP session.
 - Cookie payload: `role`, `key_id`, `issued_at`, `mac`.
-  - `key_id` is a short fingerprint of the password hash that was used to log in.
-  - `mac = HMAC-SHA256(server_secret, role | key_id | issued_at | password_hash)`
+    - `key_id` is a short fingerprint of the password hash that was used to log in.
+    - `mac = HMAC-SHA256(server_secret, role | key_id | issued_at | password_hash)`
 - On each request, look up the password hash by `key_id` in the current config and verify the MAC.
 - Removing a password from the config invalidates every cookie created with it. Rotating `server_secret` logs out everyone.
 - This needs no database lookup and no stored sessions.
@@ -39,8 +39,8 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - Merging happens in the browser with a CRDT: Yjs, plus CodeMirror 6 and `y-codemirror.next`, which also gives named, colored remote cursors.
 - PHP never interprets the document. It stores the Yjs update bytes in SQLite and relays them through nchan on a per-pad channel.
 - Edits are batched every ~100 ms and sent as one POST. The POST carries the burst as separate keystroke updates with their timing (`{steps: [{t, u}]}`, `t` in ms from the first keystroke). The server stores each step as its own update and publishes the steps; other tabs replay them with the original rhythm, so remote text appears as typed instead of in jumps (cosmetic only: up to ~0.1 s later than an instant apply).
-  - Bursts with more than 100 keystrokes or spanning more than 3 s (big edits, everything typed while offline) are sent merged as a single step and appear at once.
-  - If replays fall more than 0.5 s behind, the receiver applies at once instead of letting the delay grow.
+    - Bursts with more than 100 keystrokes or spanning more than 3 s (big edits, everything typed while offline) are sent merged as a single step and appear at once.
+    - If replays fall more than 0.5 s behind, the receiver applies at once instead of letting the delay grow.
 - Cursor and presence data is publish-only. It is never stored, and it carries a timestamp so stale data replayed after a reconnect is ignored.
 - Loading a pad: open the `EventSource` first, then load the latest checkpoint plus all newer updates.
 
@@ -49,10 +49,10 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - A browser creates a checkpoint (plain text plus Yjs state) after about 1–2 minutes without typing, or every N minutes while people keep typing.
 - Raw updates older than the newest checkpoint are deleted (compaction).
 - Thinning of old checkpoints:
-  - keep all checkpoints from the last 7 days
-  - keep one per day for the last month
-  - keep one per week for the last year
-  - keep one per month after that
+    - keep all checkpoints from the last 7 days
+    - keep one per day for the last month
+    - keep one per week for the last year
+    - keep one per month after that
 - Restore: the browser applies "current text to old text" as a normal edit, so everyone connected sees it live. The restore also creates a new checkpoint, so it can be undone.
 
 ## Image uploads
@@ -76,27 +76,27 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - Your own avatar in the toolbar is a button for changing your display name.
 - Closing a tab with edits that have not reached the server yet asks for confirmation (`beforeunload`).
 - On `pagehide` a tab removes its cursor at once, with a `fetch(..., {keepalive: true})`, which unlike `sendBeacon` can carry the CSRF header. Otherwise other people would see it for up to 30 s. A reload is harmless here: the tab simply rejoins.
-- Code blocks are syntax highlighted: in the preview and slides with highlight.js (its ~35 common languages, ```` ```lang ```` selects one), in the editor with CodeMirror's language parsers, each loaded only when a code block uses that language. Both use the same token colors, with a light and a dark set.
+- Code blocks are syntax highlighted: in the preview and slides with highlight.js (its ~35 common languages, ` ```lang ` selects one), in the editor with CodeMirror's language parsers, each loaded only when a code block uses that language. Both use the same token colors, with a light and a dark set.
 - Slides are separated by `---`.
 - Starting a presentation creates a presentation ID. The link contains the pad ID and the presentation ID. Everyone who opens that link follows the presenter's current slide.
 - The presenter gets a control token, stored in their browser. Viewers only follow.
 - Slide changes are published over nchan. The current slide is also stored in SQLite, so late joiners start on the right slide.
 - Viewers have a "follow presenter" checkbox, checked by default. When a viewer changes slides on their own, it unchecks itself. Checking it again jumps back to the presenter's slide.
 - A presentation ends when the presenter clicks "end", or when the presenter's browser is gone:
-  - The presenter's page sends a heartbeat every ~10 s.
-  - If there is no heartbeat for ~30 s, the presentation ends. This grace period means a quick reload by the presenter does not end it.
-  - There is deliberately no `sendBeacon` on `pagehide`: that event also fires on a reload, which would end the presentation.
+    - The presenter's page sends a heartbeat every ~10 s.
+    - If there is no heartbeat for ~30 s, the presentation ends. This grace period means a quick reload by the presenter does not end it.
+    - There is deliberately no `sendBeacon` on `pagehide`: that event also fires on a reload, which would end the presentation.
 - When a presentation ends, viewers see an "ended" notice with a link to the pad.
 
 ## Folders and deployment
 
 phPad uses three sibling folders, with the same names in the repo and on the server:
 
-| Folder | Content | Deployment |
-|---|---|---|
-| **`htdocs/`** (the webroot) | `index.php` (a few lines that load the app) and the built frontend in `assets/` | replaced on deploy |
-| **`app/`** (outside the webroot) | PHP source, CLI scripts, SQL migrations | replaced on deploy |
-| **`app_data/`** (outside the webroot) | `config.json`, `phpad.sqlite`, `uploads/` | **never touched by deployment** |
+| Folder                                | Content                                                                         | Deployment                      |
+| ------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------- |
+| **`htdocs/`** (the webroot)           | `index.php` (a few lines that load the app) and the built frontend in `assets/` | replaced on deploy              |
+| **`app/`** (outside the webroot)      | PHP source, CLI scripts, SQL migrations                                         | replaced on deploy              |
+| **`app_data/`** (outside the webroot) | `config.json`, `phpad.sqlite`, `uploads/`                                       | **never touched by deployment** |
 
 - With this layout no configuration is needed: the defaults are `../app` and `../app_data` relative to the webroot. `PHPAD_APP_DIR` and `PHPAD_DATA_DIR` in the PHP-FPM pool override them. The CLI scripts default to `app_data/` next to `app/`.
 - Everything that changes at runtime, or that is secret, lives in `app_data/`. The config is there too, so a deploy can never overwrite passwords.
@@ -125,14 +125,14 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 
 ```json
 {
-  "access": "public-read",
-  "server_secret": "<random, 32+ bytes>",
-  "passwords": {
-    "user":  ["$2y$...", "$2y$..."],
-    "admin": ["$2y$..."]
-  },
-  "uploads": { "mode": "expire", "ttl_days": 30, "max_bytes": 5000000 },
-  "history": { "keep_all_days": 7, "daily_days": 30, "weekly_days": 365 }
+    "access": "public-read",
+    "server_secret": "<random, 32+ bytes>",
+    "passwords": {
+        "user": ["$2y$...", "$2y$..."],
+        "admin": ["$2y$..."]
+    },
+    "uploads": { "mode": "expire", "ttl_days": 30, "max_bytes": 5000000 },
+    "history": { "keep_all_days": 7, "daily_days": 30, "weekly_days": 365 }
 }
 ```
 
@@ -164,13 +164,13 @@ schema_version(version INT)
 
 APCu is optional. When the extension is installed and enabled for PHP-FPM, rate-limit counters live in APCu. Otherwise they live in the SQLite table `counters`, so the limits work either way. All limits are per client IP, with fixed time windows:
 
-| What | Limit |
-|---|---|
-| login attempts | 10 per 15 min |
-| new pads | 60 per hour |
+| What                                                              | Limit          |
+| ----------------------------------------------------------------- | -------------- |
+| login attempts                                                    | 10 per 15 min  |
+| new pads                                                          | 60 per hour    |
 | updates from anonymous users (only possible with access `public`) | 600 per minute |
-| cursor/presence messages | 600 per minute |
-| image uploads | 60 per hour |
+| cursor/presence messages                                          | 600 per minute |
+| image uploads                                                     | 60 per hour    |
 
 Too many requests are answered with `429`. Housekeeping deletes expired counters.
 
@@ -217,7 +217,7 @@ Presentations:
 - `POST /api/presentations/{pid}/heartbeat {token}` — every ~10 s, published as well.
 - `POST /api/presentations/{pid}/end {token}` — the end button.
 - `GET /api/presentations/{pid}` — the current slide and whether it has ended.
-  - Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.
+    - Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.
 
 Admin:
 
@@ -232,30 +232,30 @@ Housekeeping:
 
 ## Development and testing
 
-- **PHP:** PHPUnit and PHPStan as Composer *dev* dependencies. There are still no runtime dependencies, and `vendor/` is never deployed.
+- **PHP:** PHPUnit and PHPStan as Composer _dev_ dependencies. There are still no runtime dependencies, and `vendor/` is never deployed.
 - **Frontend:** npm + esbuild. `npm run build` writes to `htdocs/assets/`, and CI fails if the committed build differs from a fresh one.
-  - Every built file name carries a content hash, so nginx serves `/assets/` with a one-year `immutable` cache. `assets/manifest.json` names the current entry script and stylesheet for the PHP page shell.
-  - The start page loads about 10 KB of JavaScript. The editor and presentation views are separate chunks; the start page preloads the editor chunk when the browser is idle.
-  - A tab still running an older build may request a chunk that a deploy removed. It then reloads once to get the current build.
+    - Every built file name carries a content hash, so nginx serves `/assets/` with a one-year `immutable` cache. `assets/manifest.json` names the current entry script and stylesheet for the PHP page shell.
+    - The start page loads about 10 KB of JavaScript. The editor and presentation views are separate chunks; the start page preloads the editor chunk when the browser is idle.
+    - A tab still running an older build may request a chunk that a deploy removed. It then reloads once to get the current build.
 - **Local end-to-end setup**, all as a normal user, with no root needed once the packages are installed:
-  - `dev/up` writes nginx and php-fpm configs from templates into `dev/run/`. It starts nginx on `127.0.0.1:8080` plus the nchan publish server on `127.0.0.1:8090`, and php-fpm on a unix socket, and it creates `app_data/` with a test `config.json`. `dev/down` stops everything.
-  - `dev/nginx/` holds verbatim copies of the production nchan configs, and the local setup includes them unchanged:
-    - `nchan.conf` (http level): the publish server on `127.0.0.1:8090`. It maps the `X-Pub-Key` header through `/etc/nginx/nchan-keys.conf` to a domain, and the channel id becomes `<domain>_<chan>`. It keeps 20 messages per channel for 5 min.
-    - `nchan-sub.conf` (vhost level): the internal `/_nchan_sub/<chan>` location, with channel id `<server_name>_<chan>` and an EventSource ping every 30 s.
-    - Consequence: the domain in the key file must equal the vhost's first `server_name`. Locally that means `server_name localhost`, with a key file mapping the dev key to `localhost`. The `include` path of the key file is rewritten to `dev/run/` by `dev/up`; that is the only change.
+    - `dev/up` writes nginx and php-fpm configs from templates into `dev/run/`. It starts nginx on `127.0.0.1:8080` plus the nchan publish server on `127.0.0.1:8090`, and php-fpm on a unix socket, and it creates `app_data/` with a test `config.json`. `dev/down` stops everything.
+    - `dev/nginx/` holds verbatim copies of the production nchan configs, and the local setup includes them unchanged:
+        - `nchan.conf` (http level): the publish server on `127.0.0.1:8090`. It maps the `X-Pub-Key` header through `/etc/nginx/nchan-keys.conf` to a domain, and the channel id becomes `<domain>_<chan>`. It keeps 20 messages per channel for 5 min.
+        - `nchan-sub.conf` (vhost level): the internal `/_nchan_sub/<chan>` location, with channel id `<server_name>_<chan>` and an EventSource ping every 30 s.
+        - Consequence: the domain in the key file must equal the vhost's first `server_name`. Locally that means `server_name localhost`, with a key file mapping the dev key to `localhost`. The `include` path of the key file is rewritten to `dev/run/` by `dev/up`; that is the only change.
 - **Playwright e2e tests** (Chromium, several browser contexts in one test):
-  - two people edit the same pad and see each other's text and named cursors
-  - an edit survives a reload and an nchan restart (catch-up from SQLite)
-  - login, logout, and a removed password invalidating the cookie
-  - the three access levels
-  - a presenter changes slides, a viewer follows, the checkbox unchecks on its own navigation, and the presentation ends when the presenter closes the tab
-  - history restore
-  - image upload in all three upload modes
-  - admin list and delete
+    - two people edit the same pad and see each other's text and named cursors
+    - an edit survives a reload and an nchan restart (catch-up from SQLite)
+    - login, logout, and a removed password invalidating the cookie
+    - the three access levels
+    - a presenter changes slides, a viewer follows, the checkbox unchecks on its own navigation, and the presentation ends when the presenter closes the tab
+    - history restore
+    - image upload in all three upload modes
+    - admin list and delete
 - **CI (GitHub Actions)** on `schorsch3000/phpad` (the repo does not exist yet; the current remote is `ssh://soft/phPad`), one workflow:
-  - `php`: `php -l`, PHPStan, PHPUnit (PHP 8.4)
-  - `frontend`: `npm ci`, `npm run build`, check that the committed build is unchanged
-  - `e2e`: `apt install nginx libnginx-mod-nchan php8.4-fpm`, `dev/up`, `npx playwright install --with-deps chromium`, run the tests, and upload traces when they fail
+    - `php`: `php -l`, PHPStan, PHPUnit (PHP 8.4)
+    - `frontend`: `npm ci`, `npm run build`, check that the committed build is unchanged
+    - `e2e`: `apt install nginx libnginx-mod-nchan php8.4-fpm`, `dev/up`, `npx playwright install --with-deps chromium`, run the tests, and upload traces when they fail
 - Routing: the production vhost sends unknown paths to `/index.php` via `try_files`, so clean URLs like `/p/{id}` work. The local vhost does the same.
 
 ## Open

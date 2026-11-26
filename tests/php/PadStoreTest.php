@@ -8,12 +8,12 @@ use Phpad\Config;
 use Phpad\Db;
 use Phpad\HttpError;
 use Phpad\PadStore;
-use PDO;
 use PHPUnit\Framework\TestCase;
+use PDO;
 
 final class PadStoreTest extends TestCase
 {
-    private const NOW = 1_800_000_000;
+    private const int NOW = 1_800_000_000;
 
     private PDO $db;
     private PadStore $pads;
@@ -47,7 +47,7 @@ final class PadStoreTest extends TestCase
 
         $s1 = $this->pads->appendUpdate($id, "\x01one", self::NOW);
         $s2 = $this->pads->appendUpdate($id, "\x02two", self::NOW);
-        $this->pads->addCheckpoint($id, $s2, "STATE", "# Hello\n\ntext", 'auto', self::NOW, $this->config);
+        $this->pads->addCheckpoint($id, $s2, 'STATE', "# Hello\n\ntext", 'auto', self::NOW, $this->config);
         $s3 = $this->pads->appendUpdate($id, "\x03three", self::NOW);
 
         $loaded = $this->pads->load($id);

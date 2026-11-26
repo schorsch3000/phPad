@@ -19,7 +19,7 @@ export function presentView(root, me, padId, pid) {
     let events = null;
 
     let slides = [''];
-    let current = 0;        // slide shown here
+    let current = 0; // slide shown here
     let presenterSlide = 0; // slide the presenter is on
     let follow = true;
     let lastBeat = Date.now();
@@ -28,27 +28,48 @@ export function presentView(root, me, padId, pid) {
     const slideEl = h('section', { class: 'slide markdown', 'aria-live': 'polite' });
     const counter = h('span', { class: 'counter' });
     const followBox = h('input', { type: 'checkbox', id: 'follow', checked: true });
-    const liveLabel = h('span', { class: 'live' }, h('span', { class: 'dot live', 'aria-hidden': 'true' }), isPresenter ? 'You are presenting' : 'Live');
+    const liveLabel = h(
+        'span',
+        { class: 'live' },
+        h('span', { class: 'dot live', 'aria-hidden': 'true' }),
+        isPresenter ? 'You are presenting' : 'Live',
+    );
 
     const controls = isPresenter
         ? [
-            h('button', { class: 'btn on-dark', onclick: copyLink }, icon('link', 14), 'Copy viewer link'),
-            h('button', { class: 'btn on-dark', onclick: end }, 'End presentation'),
-        ]
+              h('button', { class: 'btn on-dark', onclick: copyLink }, icon('link', 14), 'Copy viewer link'),
+              h('button', { class: 'btn on-dark', onclick: end }, 'End presentation'),
+          ]
         : [h('label', { class: 'follow', for: 'follow' }, followBox, 'Follow presenter')];
 
-    root.append(h('div', { class: 'present' },
-        h('div', { class: 'stage' }, slideEl),
-        h('footer', { class: 'present-foot' },
-            liveLabel,
-            h('div', { class: 'nav' },
-                h('button', { class: 'icon-btn on-dark', 'aria-label': 'Previous slide', onclick: () => go(current - 1) }, icon('prev')),
-                counter,
-                h('button', { class: 'icon-btn on-dark', 'aria-label': 'Next slide', onclick: () => go(current + 1) }, icon('next')),
+    root.append(
+        h(
+            'div',
+            { class: 'present' },
+            h('div', { class: 'stage' }, slideEl),
+            h(
+                'footer',
+                { class: 'present-foot' },
+                liveLabel,
+                h(
+                    'div',
+                    { class: 'nav' },
+                    h(
+                        'button',
+                        { class: 'icon-btn on-dark', 'aria-label': 'Previous slide', onclick: () => go(current - 1) },
+                        icon('prev'),
+                    ),
+                    counter,
+                    h(
+                        'button',
+                        { class: 'icon-btn on-dark', 'aria-label': 'Next slide', onclick: () => go(current + 1) },
+                        icon('next'),
+                    ),
+                ),
+                h('div', { class: 'row-8' }, controls),
             ),
-            h('div', { class: 'row-8' }, controls),
         ),
-    ));
+    );
 
     function renderSlide() {
         current = Math.max(0, Math.min(current, slides.length - 1));
@@ -64,7 +85,9 @@ export function presentView(root, me, padId, pid) {
         current = next;
         renderSlide();
         if (isPresenter) {
-            api(`/api/presentations/${pid}/slide`, { method: 'POST', json: { token, slide: current } }).catch(handleControlError);
+            api(`/api/presentations/${pid}/slide`, { method: 'POST', json: { token, slide: current } }).catch(
+                handleControlError,
+            );
         } else if (follow) {
             follow = false;
             followBox.checked = false;
@@ -134,17 +157,23 @@ export function presentView(root, me, padId, pid) {
     };
 
     if (isPresenter) {
-        timers.push(setInterval(() => {
-            api(`/api/presentations/${pid}/heartbeat`, { method: 'POST', json: { token } }).catch(handleControlError);
-        }, HEARTBEAT));
+        timers.push(
+            setInterval(() => {
+                api(`/api/presentations/${pid}/heartbeat`, { method: 'POST', json: { token } }).catch(
+                    handleControlError,
+                );
+            }, HEARTBEAT),
+        );
     } else {
         // no news from the presenter for a while: ask the server whether the presentation is over
-        timers.push(setInterval(() => {
-            if (!ended && Date.now() - lastBeat > PRESENTER_TIMEOUT) {
-                lastBeat = Date.now();
-                loadState();
-            }
-        }, 5_000));
+        timers.push(
+            setInterval(() => {
+                if (!ended && Date.now() - lastBeat > PRESENTER_TIMEOUT) {
+                    lastBeat = Date.now();
+                    loadState();
+                }
+            }, 5_000),
+        );
     }
 
     function handleControlError(err) {
@@ -173,14 +202,33 @@ export function presentView(root, me, padId, pid) {
         if (ended) return;
         ended = true;
         events?.close();
-        root.append(h('div', { class: 'overlay' },
-            h('div', { class: 'card' },
-                h('h1', {}, 'The presentation has ended'),
-                h('div', { class: 'actions' },
-                    h('a', { class: 'btn primary', href: `/p/${padId}`, onclick: (e) => { e.preventDefault(); navigate(`/p/${padId}`); } }, 'Open the pad'),
+        root.append(
+            h(
+                'div',
+                { class: 'overlay' },
+                h(
+                    'div',
+                    { class: 'card' },
+                    h('h1', {}, 'The presentation has ended'),
+                    h(
+                        'div',
+                        { class: 'actions' },
+                        h(
+                            'a',
+                            {
+                                class: 'btn primary',
+                                href: `/p/${padId}`,
+                                onclick: (e) => {
+                                    e.preventDefault();
+                                    navigate(`/p/${padId}`);
+                                },
+                            },
+                            'Open the pad',
+                        ),
+                    ),
                 ),
             ),
-        ));
+        );
     }
 
     renderSlide();

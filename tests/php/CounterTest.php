@@ -13,7 +13,7 @@ final class CounterTest extends TestCase
     public function testLimitPerWindow(): void
     {
         $counter = new Counter(Db::open(':memory:', __DIR__ . '/../../app/migrations'));
-        $now = 1_800_000_000; // a multiple of 60, so the window starts here
+        $now = 1_800_000_000;  // a multiple of 60, so the window starts here
 
         self::assertTrue($counter->allow('login:1.2.3.4', 2, 60, $now));
         self::assertTrue($counter->allow('login:1.2.3.4', 2, 60, $now + 1));

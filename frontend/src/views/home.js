@@ -12,17 +12,43 @@ export function homeView(root, me) {
 
     function renderList() {
         const recent = getRecent();
-        list.replaceChildren(...recent.map((pad) => h('li', {},
-            h('a', { href: `/p/${pad.id}`, onclick: (e) => { e.preventDefault(); navigate(`/p/${pad.id}`); } },
-                h('span', { class: 'recent-title' }, pad.title || 'Untitled'),
-                h('span', { class: 'recent-time' }, formatTime(Math.round(pad.at / 1000))),
+        list.replaceChildren(
+            ...recent.map((pad) =>
+                h(
+                    'li',
+                    {},
+                    h(
+                        'a',
+                        {
+                            href: `/p/${pad.id}`,
+                            onclick: (e) => {
+                                e.preventDefault();
+                                navigate(`/p/${pad.id}`);
+                            },
+                        },
+                        h('span', { class: 'recent-title' }, pad.title || 'Untitled'),
+                        h('span', { class: 'recent-time' }, formatTime(Math.round(pad.at / 1000))),
+                    ),
+                    h(
+                        'button',
+                        {
+                            class: 'icon-btn ghost',
+                            'aria-label': `Remove ${pad.title || 'Untitled'} from this list`,
+                            title: 'Remove from this list',
+                            onclick: () => {
+                                forgetPad(pad.id);
+                                renderList();
+                            },
+                        },
+                        icon('close', 14),
+                    ),
+                ),
             ),
-            h('button', {
-                class: 'icon-btn ghost', 'aria-label': `Remove ${pad.title || 'Untitled'} from this list`, title: 'Remove from this list',
-                onclick: () => { forgetPad(pad.id); renderList(); },
-            }, icon('close', 14)),
-        )));
-        if (recent.length === 0) list.append(h('li', { class: 'muted empty' }, 'Pads you open appear here. Only this browser remembers them.'));
+        );
+        if (recent.length === 0)
+            list.append(
+                h('li', { class: 'muted empty' }, 'Pads you open appear here. Only this browser remembers them.'),
+            );
     }
 
     async function createPad() {
@@ -44,24 +70,34 @@ export function homeView(root, me) {
         navigate('/', { replace: true });
     }
 
-    root.append(h('div', { class: 'home' },
-        h('header', { class: 'home-head' },
-            h('span', { class: 'brand' }, 'phPad'),
-            h('div', { class: 'row-8' },
-                me.role === 'admin' && h('button', { class: 'btn', onclick: () => adminPadsDialog() }, 'All pads'),
-                me.role === 'anon'
-                    ? me.access !== 'public' && h('button', { class: 'btn', onclick: login }, 'Log in')
-                    : h('button', { class: 'btn', onclick: logout }, 'Log out'),
+    root.append(
+        h(
+            'div',
+            { class: 'home' },
+            h(
+                'header',
+                { class: 'home-head' },
+                h('span', { class: 'brand' }, 'phPad'),
+                h(
+                    'div',
+                    { class: 'row-8' },
+                    me.role === 'admin' && h('button', { class: 'btn', onclick: () => adminPadsDialog() }, 'All pads'),
+                    me.role === 'anon'
+                        ? me.access !== 'public' && h('button', { class: 'btn', onclick: login }, 'Log in')
+                        : h('button', { class: 'btn', onclick: logout }, 'Log out'),
+                ),
+            ),
+            h(
+                'main',
+                { class: 'home-main' },
+                me.can_write
+                    ? h('button', { class: 'btn primary big', onclick: createPad }, 'New pad')
+                    : h('button', { class: 'btn primary big', onclick: login }, 'Log in to create pads'),
+                h('h2', {}, 'Recently opened'),
+                me.can_read ? list : h('p', { class: 'muted' }, 'This server is private. Log in to open pads.'),
             ),
         ),
-        h('main', { class: 'home-main' },
-            me.can_write
-                ? h('button', { class: 'btn primary big', onclick: createPad }, 'New pad')
-                : h('button', { class: 'btn primary big', onclick: login }, 'Log in to create pads'),
-            h('h2', {}, 'Recently opened'),
-            me.can_read ? list : h('p', { class: 'muted' }, 'This server is private. Log in to open pads.'),
-        ),
-    ));
+    );
     renderList();
     return () => {};
 }

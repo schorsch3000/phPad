@@ -33,11 +33,15 @@ export function resetConfig() {
 const openContexts = new Set();
 
 export const test = base.extend({
-    closeContexts: [async ({}, use) => {
-        await use();
-        await Promise.all([...openContexts].map((c) => c.close().catch(() => {})));
-        openContexts.clear();
-    }, { auto: true }],
+    closeContexts: [
+        // eslint-disable-next-line no-empty-pattern -- Playwright needs a destructuring pattern here, even an empty one
+        async ({}, use) => {
+            await use();
+            await Promise.all([...openContexts].map((c) => c.close().catch(() => {})));
+            openContexts.clear();
+        },
+        { auto: true },
+    ],
 });
 export { expect };
 
@@ -54,7 +58,11 @@ export async function newUser(browser, name) {
 export async function login(page, password) {
     await page.goto('/');
     const status = await page.evaluate(async (pw) => {
-        const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+        const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pw }),
+        });
         return res.status;
     }, password);
     expect(status).toBe(200);

@@ -1,0 +1,11 @@
+{
+    "src": [
+        "app",
+        "htdocs/index.php",
+        "tests/php",
+        "rector.php"
+    ],
+    "exclude": "/\\/app\\/src\\/Nchan\\.php$/",
+    "includeIfPhp": true,
+    "psr12": true
+}

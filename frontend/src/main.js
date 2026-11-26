@@ -26,7 +26,6 @@ const loadPresent = () => load(() => import('./views/present.js'));
 /** Each view returns a cleanup function that is called before the next view renders. */
 let cleanup = () => {};
 
-
 async function render() {
     cleanup();
     cleanup = () => {};
@@ -36,7 +35,9 @@ async function render() {
     try {
         me = await loadMe();
     } catch {
-        app.append(h('main', { class: 'center-page' }, h('p', {}, 'phPad could not reach the server. Reload to try again.')));
+        app.append(
+            h('main', { class: 'center-page' }, h('p', {}, 'phPad could not reach the server. Reload to try again.')),
+        );
         return;
     }
 

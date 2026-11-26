@@ -1,0 +1,23 @@
+# built or generated
+htdocs/assets/
+package-lock.json
+composer.lock
+dev/run/
+test-results/
+playwright-report/
+# dependencies and tools
+node_modules/
+vendor/
+tools/
+# PHP is formatted by pretty-php
+*.php
+# reference kit, kept as received
+nchan-setup/
+# not ours
+.idea/
+.az/
+# written by composer and npm themselves
+composer.json
+package.json
+# the original brief, kept as written
+idea.md

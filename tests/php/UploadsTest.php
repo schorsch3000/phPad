@@ -13,7 +13,7 @@ use PHPUnit\Framework\TestCase;
 
 final class UploadsTest extends TestCase
 {
-    private const NOW = 1_800_000_000;
+    private const int NOW = 1_800_000_000;
 
     private string $dir;
     private Uploads $uploads;
@@ -25,7 +25,7 @@ final class UploadsTest extends TestCase
         mkdir($this->dir);
         $db = Db::open(':memory:', __DIR__ . '/../../app/migrations');
         $this->uploads = new Uploads($db, $this->dir . '/uploads');
-        $this->padId = (new PadStore($db))->create(self::NOW);
+        $this->padId = new PadStore($db)->create(self::NOW);
     }
 
     protected function tearDown(): void
@@ -37,8 +37,10 @@ final class UploadsTest extends TestCase
         rmdir($this->dir);
     }
 
-    /** @param array<string, mixed> $uploads */
-    private static function config(array $uploads = []): Config
+    /**
+     * @param array<string, mixed> $uploads
+     */
+    private function config(array $uploads = []): Config
     {
         return Config::fromArray(['access' => 'public', 'server_secret' => str_repeat('x', 32), 'uploads' => $uploads + ['mode' => 'on']]);
     }
@@ -50,7 +52,7 @@ final class UploadsTest extends TestCase
         return $path;
     }
 
-    private static function jpeg(): string
+    private function jpeg(): string
     {
         $image = imagecreatetruecolor(4, 3);
         self::assertNotFalse($image);
@@ -63,10 +65,10 @@ final class UploadsTest extends TestCase
     {
         // insert an EXIF segment (with a fake GPS marker) right after the JPEG start marker
         $exif = "Exif\0\0GPS-LATITUDE-52.5200";
-        $jpeg = self::jpeg();
-        $withExif = substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2);
+        $jpeg = $this->jpeg();
+        $withExif = substr($jpeg, 0, 2) . "\xff\xe1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2);
 
-        $id = $this->uploads->store($this->padId, $this->file($withExif), self::config(), self::NOW);
+        $id = $this->uploads->store($this->padId, $this->file($withExif), $this->config(), self::NOW);
         $found = $this->uploads->find($id, self::NOW);
         self::assertNotNull($found);
         self::assertSame('image/jpeg', $found['mime']);
@@ -78,8 +80,8 @@ final class UploadsTest extends TestCase
 
     public function testCodeAppendedToAnImageIsDropped(): void
     {
-        $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==');
-        $id = $this->uploads->store($this->padId, $this->file($png . '<?php system($_GET["c"]); ?>'), self::config(), self::NOW);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==');
+        $id = $this->uploads->store($this->padId, $this->file($png . '<?php system($_GET["c"]); ?>'), $this->config(), self::NOW);
 
         $found = $this->uploads->find($id, self::NOW);
         self::assertNotNull($found);
@@ -90,7 +92,7 @@ final class UploadsTest extends TestCase
     {
         foreach (['not an image at all', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'] as $bytes) {
             try {
-                $this->uploads->store($this->padId, $this->file($bytes), self::config(), self::NOW);
+                $this->uploads->store($this->padId, $this->file($bytes), $this->config(), self::NOW);
                 self::fail('accepted: ' . $bytes);
             } catch (HttpError $e) {
                 self::assertSame(415, $e->status);
@@ -101,13 +103,13 @@ final class UploadsTest extends TestCase
     public function testRejectsFilesAboveTheSizeLimit(): void
     {
         $this->expectExceptionObject(new HttpError(413, 'Image larger than 100 bytes'));
-        $this->uploads->store($this->padId, $this->file(self::jpeg()), self::config(['max_bytes' => 100]), self::NOW);
+        $this->uploads->store($this->padId, $this->file($this->jpeg()), $this->config(['max_bytes' => 100]), self::NOW);
     }
 
     public function testExpiredUploadsDisappearAndAreDeleted(): void
     {
-        $config = self::config(['mode' => 'expire', 'ttl_days' => 2]);
-        $id = $this->uploads->store($this->padId, $this->file(self::jpeg()), $config, self::NOW);
+        $config = $this->config(['mode' => 'expire', 'ttl_days' => 2]);
+        $id = $this->uploads->store($this->padId, $this->file($this->jpeg()), $config, self::NOW);
         $found = $this->uploads->find($id, self::NOW);
         self::assertNotNull($found);
         $path = $found['path'];
@@ -121,7 +123,7 @@ final class UploadsTest extends TestCase
 
     public function testUploadsWithoutExpiryStay(): void
     {
-        $id = $this->uploads->store($this->padId, $this->file(self::jpeg()), self::config(['mode' => 'on']), self::NOW);
+        $id = $this->uploads->store($this->padId, $this->file($this->jpeg()), $this->config(['mode' => 'on']), self::NOW);
         $this->uploads->purgeExpired(self::NOW + 10 * 365 * 86400);
         self::assertNotNull($this->uploads->find($id, self::NOW + 10 * 365 * 86400));
     }

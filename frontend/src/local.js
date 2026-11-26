@@ -2,8 +2,14 @@
 // the preferred view. Storage can be unavailable (private mode, blocked), so every access is guarded.
 
 const COLORS = [
-    ['#1d4ed8', '#1d4ed833'], ['#0f766e', '#0f766e33'], ['#c2410c', '#c2410c33'], ['#7c3aed', '#7c3aed33'],
-    ['#be185d', '#be185d33'], ['#15803d', '#15803d33'], ['#b45309', '#b4530933'], ['#0369a1', '#0369a133'],
+    ['#1d4ed8', '#1d4ed833'],
+    ['#0f766e', '#0f766e33'],
+    ['#c2410c', '#c2410c33'],
+    ['#7c3aed', '#7c3aed33'],
+    ['#be185d', '#be185d33'],
+    ['#15803d', '#15803d33'],
+    ['#b45309', '#b4530933'],
+    ['#0369a1', '#0369a133'],
 ];
 
 function read(key, fallback) {
@@ -53,7 +59,10 @@ export function rememberPad(id, title) {
 }
 
 export function forgetPad(id) {
-    write('phpad.recent', getRecent().filter((p) => p.id !== id));
+    write(
+        'phpad.recent',
+        getRecent().filter((p) => p.id !== id),
+    );
 }
 
 export function getView() {

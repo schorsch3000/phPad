@@ -56,12 +56,19 @@ export function padView(root, me, padId) {
         const statusEl = h('span', { class: 'status' });
         const onlineEl = h('span', {});
         const checkpointEl = h('span', { class: 'push' });
-        const fileInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, multiple: true });
+        const fileInput = h('input', {
+            type: 'file',
+            accept: 'image/png,image/jpeg,image/gif,image/webp',
+            hidden: true,
+            multiple: true,
+        });
 
         // --- view switch
         const views = ['editor', 'split', 'preview'];
         const viewLabels = { editor: 'Editor', split: 'Split', preview: 'Preview' };
-        const viewButtons = views.map((v) => h('button', { class: 'seg-btn', 'data-view': v, onclick: () => applyView(v) }, viewLabels[v]));
+        const viewButtons = views.map((v) =>
+            h('button', { class: 'seg-btn', 'data-view': v, onclick: () => applyView(v) }, viewLabels[v]),
+        );
         const main = h('main', { class: 'pad-main' }, editorPane, previewPane);
         function applyView(v) {
             main.dataset.view = v;
@@ -71,23 +78,62 @@ export function padView(root, me, padId) {
         }
 
         // --- admin menu
-        const adminMenu = me.role === 'admin' && menuButton('Admin ▾', [
-            { label: 'All pads', onSelect: () => adminPadsDialog() },
-            { label: 'Delete this pad', danger: true, onSelect: async () => { if (await deletePad(padId, sync.title)) navigate('/'); } },
-        ]);
+        const adminMenu =
+            me.role === 'admin' &&
+            menuButton('Admin ▾', [
+                { label: 'All pads', onSelect: () => adminPadsDialog() },
+                {
+                    label: 'Delete this pad',
+                    danger: true,
+                    onSelect: async () => {
+                        if (await deletePad(padId, sync.title)) navigate('/');
+                    },
+                },
+            ]);
         if (adminMenu) timers.push(adminMenu.dispose);
 
-        const header = h('header', { class: 'pad-head' },
-            h('div', { class: 'head-left' },
-                h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); navigate('/'); } }, 'phPad'),
+        const header = h(
+            'header',
+            { class: 'pad-head' },
+            h(
+                'div',
+                { class: 'head-left' },
+                h(
+                    'a',
+                    {
+                        class: 'brand',
+                        href: '/',
+                        onclick: (e) => {
+                            e.preventDefault();
+                            navigate('/');
+                        },
+                    },
+                    'phPad',
+                ),
                 h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'),
                 titleEl,
             ),
             h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, viewButtons),
-            h('div', { class: 'head-right' },
+            h(
+                'div',
+                { class: 'head-right' },
                 avatars,
-                canUpload && h('button', { class: 'icon-btn', 'aria-label': 'Upload image', title: 'Upload image', onclick: () => fileInput.click() }, icon('image')),
-                h('button', { class: 'icon-btn', 'aria-label': 'History', title: 'History', onclick: toggleHistory }, icon('history')),
+                canUpload &&
+                    h(
+                        'button',
+                        {
+                            class: 'icon-btn',
+                            'aria-label': 'Upload image',
+                            title: 'Upload image',
+                            onclick: () => fileInput.click(),
+                        },
+                        icon('image'),
+                    ),
+                h(
+                    'button',
+                    { class: 'icon-btn', 'aria-label': 'History', title: 'History', onclick: toggleHistory },
+                    icon('history'),
+                ),
                 h('button', { class: 'btn primary', onclick: startPresentation }, icon('present', 14), 'Present'),
                 adminMenu && adminMenu.element,
                 me.role === 'anon'
@@ -96,8 +142,11 @@ export function padView(root, me, padId) {
             ),
         );
 
-        const footer = h('footer', { class: 'pad-foot' },
-            statusEl, onlineEl,
+        const footer = h(
+            'footer',
+            { class: 'pad-foot' },
+            statusEl,
+            onlineEl,
             h('span', {}, ACCESS_LABEL[me.access] + (canWrite ? '' : ' · read only')),
             checkpointEl,
         );
@@ -122,9 +171,18 @@ export function padView(root, me, padId) {
         applyView(getView());
 
         // --- status
-        const STATUS = { connecting: 'Connecting…', synced: 'Synced', sending: 'Saving…', offline: 'Offline, retrying', deleted: 'Deleted' };
+        const STATUS = {
+            connecting: 'Connecting…',
+            synced: 'Synced',
+            sending: 'Saving…',
+            offline: 'Offline, retrying',
+            deleted: 'Deleted',
+        };
         function renderStatus() {
-            statusEl.replaceChildren(h('span', { class: `dot ${sync.status}`, 'aria-hidden': 'true' }), STATUS[sync.status]);
+            statusEl.replaceChildren(
+                h('span', { class: `dot ${sync.status}`, 'aria-hidden': 'true' }),
+                STATUS[sync.status],
+            );
             if (sync.status === 'deleted') showDeleted();
         }
         function renderPresence() {
@@ -132,16 +190,28 @@ export function padView(root, me, padId) {
             onlineEl.textContent = `${states.length} online`;
             // own avatar first; it is a button to change the name
             states.sort(([a], [b]) => (b === sync.doc.clientID) - (a === sync.doc.clientID));
-            avatars.replaceChildren(...states.slice(0, 6).map(([id, s]) => {
-                const initial = (s.user.name || '?').slice(0, 1).toUpperCase();
-                return id === sync.doc.clientID
-                    ? h('button', {
-                        class: 'avatar', style: `background:${s.user.color}`,
-                        title: `${s.user.name} (you), click to change your name`, 'aria-label': `Your name: ${s.user.name}. Change`,
-                        onclick: changeName,
-                    }, initial)
-                    : h('span', { class: 'avatar', style: `background:${s.user.color}`, title: s.user.name }, initial);
-            }));
+            avatars.replaceChildren(
+                ...states.slice(0, 6).map(([id, s]) => {
+                    const initial = (s.user.name || '?').slice(0, 1).toUpperCase();
+                    return id === sync.doc.clientID
+                        ? h(
+                              'button',
+                              {
+                                  class: 'avatar',
+                                  style: `background:${s.user.color}`,
+                                  title: `${s.user.name} (you), click to change your name`,
+                                  'aria-label': `Your name: ${s.user.name}. Change`,
+                                  onclick: changeName,
+                              },
+                              initial,
+                          )
+                        : h(
+                              'span',
+                              { class: 'avatar', style: `background:${s.user.color}`, title: s.user.name },
+                              initial,
+                          );
+                }),
+            );
             avatars.setAttribute('aria-label', `${states.length} people online`);
         }
         function renderTitle() {
@@ -150,19 +220,28 @@ export function padView(root, me, padId) {
             rememberPad(padId, sync.title);
         }
         function renderCheckpoint() {
-            checkpointEl.textContent = sync.lastCheckpointAt ? `Last saved version ${timeAgo(sync.lastCheckpointAt)}` : '';
+            checkpointEl.textContent = sync.lastCheckpointAt
+                ? `Last saved version ${timeAgo(sync.lastCheckpointAt)}`
+                : '';
         }
         sync.addEventListener('status', renderStatus);
         sync.addEventListener('presence', renderPresence);
         sync.addEventListener('checkpoint', renderCheckpoint);
         timers.push(setInterval(renderCheckpoint, 30_000));
 
-        sync.addEventListener('loaded', () => {
-            editor = createEditor(editorPane, sync, { readOnly: !canWrite, onPaste: canUpload ? upload : undefined });
-            renderPreview();
-            sync.title = titleOf(sync.text.toString());
-            renderTitle();
-        }, { once: true });
+        sync.addEventListener(
+            'loaded',
+            () => {
+                editor = createEditor(editorPane, sync, {
+                    readOnly: !canWrite,
+                    onPaste: canUpload ? upload : undefined,
+                });
+                renderPreview();
+                sync.title = titleOf(sync.text.toString());
+                renderTitle();
+            },
+            { once: true },
+        );
 
         renderStatus();
         renderPresence();
@@ -246,16 +325,21 @@ export function padView(root, me, padId) {
             navigate(location.pathname, { replace: true });
         }
 
-
         function showDeleted() {
             if (root.querySelector('.deleted-overlay')) return;
-            root.append(h('div', { class: 'overlay deleted-overlay' },
-                h('div', { class: 'card' },
-                    h('h1', {}, 'This pad was deleted'),
-                    h('p', { class: 'muted' }, 'An admin deleted it, together with its history and images.'),
-                    h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '/' }, 'Go to start page')),
+            root.append(
+                h(
+                    'div',
+                    { class: 'overlay deleted-overlay' },
+                    h(
+                        'div',
+                        { class: 'card' },
+                        h('h1', {}, 'This pad was deleted'),
+                        h('p', { class: 'muted' }, 'An admin deleted it, together with its history and images.'),
+                        h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '/' }, 'Go to start page')),
+                    ),
                 ),
-            ));
+            );
         }
     }
 

@@ -28,7 +28,14 @@ export async function api(path, { method = 'GET', json, body, headers = {}, keep
         h['Content-Type'] = 'application/json';
         body = JSON.stringify(json);
     }
-    const res = await fetch(path, { method, headers: h, body, keepalive, cache: 'no-store', credentials: 'same-origin' });
+    const res = await fetch(path, {
+        method,
+        headers: h,
+        body,
+        keepalive,
+        cache: 'no-store',
+        credentials: 'same-origin',
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new ApiError(res.status, data.error || `HTTP ${res.status}`);
     return data;

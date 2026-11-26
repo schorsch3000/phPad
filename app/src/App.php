@@ -4,36 +4,44 @@ declare(strict_types=1);
 
 namespace Phpad;
 
-use PDO;
-
 /**
  * Front controller: every request that is not a static file ends up here (via try_files ... /index.php).
  */
-final class App
+final readonly class App
 {
-    private const MAX_UPDATE_BYTES = 1_400_000; // JSON with base64 steps
-    /** Steps per POST; the browser merges larger bursts (or edits made while offline) into one. */
-    private const MAX_STEPS = 100;
-    /** A burst spans at most this many milliseconds. */
-    private const MAX_STEP_OFFSET = 5_000;
-    private const MAX_CHECKPOINT_BYTES = 20_000_000;
-    private const MAX_AWARENESS_BYTES = 4_000;
-    /** Larger updates are not sent through nchan; clients fetch them instead. */
-    private const MAX_INLINE_UPDATE_B64 = 60_000;
+    private const int MAX_UPDATE_BYTES = 1_400_000;  // JSON with base64 steps
 
-    private readonly string $role;
+    /**
+     * Steps per POST; the browser merges larger bursts (or edits made while offline) into one.
+     */
+    private const int MAX_STEPS = 100;
+
+    /**
+     * A burst spans at most this many milliseconds.
+     */
+    private const int MAX_STEP_OFFSET = 5_000;
+
+    private const int MAX_CHECKPOINT_BYTES = 20_000_000;
+    private const int MAX_AWARENESS_BYTES = 4_000;
+
+    /**
+     * Larger updates are not sent through nchan; clients fetch them instead.
+     */
+    private const int MAX_INLINE_UPDATE_B64 = 60_000;
+
+    private string $role;
 
     private function __construct(
-        private readonly Config $config,
-        private readonly Auth $auth,
-        private readonly PadStore $pads,
-        private readonly Presentations $presentations,
-        private readonly Uploads $uploads,
-        private readonly Publisher $publisher,
-        private readonly Counter $counter,
-        private readonly string $webRoot,
-        private readonly int $now,
-        private readonly ?string $cookie,
+        private Config $config,
+        private Auth $auth,
+        private PadStore $pads,
+        private Presentations $presentations,
+        private Uploads $uploads,
+        private Publisher $publisher,
+        private Counter $counter,
+        private string $webRoot,
+        private int $now,
+        private ?string $cookie,
     ) {
         $this->role = $auth->role($cookie, $now);
     }
@@ -92,30 +100,30 @@ final class App
         $id = '([A-Za-z0-9_-]{22})';
         /** @var list<array{string, string, \Closure(list<string>): never}> $routes */
         $routes = [
-            ['GET',    '#^/$#',                                fn(array $m) => $this->shell()],
-            ['GET',    "#^/p/$id$#",                           fn(array $m) => $this->shell()],
-            ['GET',    "#^/p/$id/present/$id$#",               fn(array $m) => $this->shell()],
-            ['GET',    '#^/api/me$#',                          fn(array $m) => $this->me()],
-            ['POST',   '#^/api/login$#',                       fn(array $m) => $this->login()],
-            ['POST',   '#^/api/logout$#',                      fn(array $m) => $this->logout()],
-            ['POST',   '#^/api/pads$#',                        fn(array $m) => $this->createPad()],
-            ['GET',    "#^/api/pads/$id$#",                    fn(array $m) => $this->loadPad($m[0])],
-            ['DELETE', "#^/api/pads/$id$#",                    fn(array $m) => $this->deletePad($m[0])],
-            ['POST',   "#^/api/pads/$id/updates$#",            fn(array $m) => $this->postUpdate($m[0])],
-            ['POST',   "#^/api/pads/$id/awareness$#",          fn(array $m) => $this->postAwareness($m[0])],
-            ['GET',    "#^/api/pads/$id/checkpoints$#",        fn(array $m) => $this->listCheckpoints($m[0])],
-            ['POST',   "#^/api/pads/$id/checkpoints$#",        fn(array $m) => $this->postCheckpoint($m[0])],
-            ['GET',    "#^/api/pads/$id/checkpoints/(\d+)$#",  fn(array $m) => $this->getCheckpoint($m[0], (int) $m[1])],
-            ['POST',   "#^/api/pads/$id/uploads$#",            fn(array $m) => $this->postUpload($m[0])],
-            ['GET',    "#^/img/$id$#",                         fn(array $m) => $this->getImage($m[0])],
-            ['POST',   "#^/api/pads/$id/presentations$#",      fn(array $m) => $this->startPresentation($m[0])],
-            ['GET',    "#^/api/presentations/$id$#",           fn(array $m) => $this->getPresentation($m[0])],
-            ['POST',   "#^/api/presentations/$id/slide$#",     fn(array $m) => $this->presentationSlide($m[0])],
-            ['POST',   "#^/api/presentations/$id/heartbeat$#", fn(array $m) => $this->presentationHeartbeat($m[0])],
-            ['POST',   "#^/api/presentations/$id/end$#",       fn(array $m) => $this->presentationEnd($m[0])],
-            ['GET',    '#^/api/admin/pads$#',                  fn(array $m) => $this->adminPads()],
-            ['GET',    "#^/events/pad/$id$#",                  fn(array $m) => $this->subscribePad($m[0])],
-            ['GET',    "#^/events/presentation/$id$#",         fn(array $m) => $this->subscribePresentation($m[0])],
+            ['GET', '#^/$#', fn(array $m): never => $this->shell()],
+            ['GET', "#^/p/$id\$#", fn(array $m): never => $this->shell()],
+            ['GET', "#^/p/$id/present/$id\$#", fn(array $m): never => $this->shell()],
+            ['GET', '#^/api/me$#', fn(array $m): never => $this->me()],
+            ['POST', '#^/api/login$#', fn(array $m): never => $this->login()],
+            ['POST', '#^/api/logout$#', fn(array $m): never => $this->logout()],
+            ['POST', '#^/api/pads$#', fn(array $m): never => $this->createPad()],
+            ['GET', "#^/api/pads/$id\$#", fn(array $m): never => $this->loadPad($m[0])],
+            ['DELETE', "#^/api/pads/$id\$#", fn(array $m): never => $this->deletePad($m[0])],
+            ['POST', "#^/api/pads/$id/updates\$#", fn(array $m): never => $this->postUpdate($m[0])],
+            ['POST', "#^/api/pads/$id/awareness\$#", fn(array $m): never => $this->postAwareness($m[0])],
+            ['GET', "#^/api/pads/$id/checkpoints\$#", fn(array $m): never => $this->listCheckpoints($m[0])],
+            ['POST', "#^/api/pads/$id/checkpoints\$#", fn(array $m): never => $this->postCheckpoint($m[0])],
+            ['GET', "#^/api/pads/$id/checkpoints/(\d+)\$#", fn(array $m): never => $this->getCheckpoint($m[0], (int) $m[1])],
+            ['POST', "#^/api/pads/$id/uploads\$#", fn(array $m): never => $this->postUpload($m[0])],
+            ['GET', "#^/img/$id\$#", fn(array $m): never => $this->getImage($m[0])],
+            ['POST', "#^/api/pads/$id/presentations\$#", fn(array $m): never => $this->startPresentation($m[0])],
+            ['GET', "#^/api/presentations/$id\$#", fn(array $m): never => $this->getPresentation($m[0])],
+            ['POST', "#^/api/presentations/$id/slide\$#", fn(array $m): never => $this->presentationSlide($m[0])],
+            ['POST', "#^/api/presentations/$id/heartbeat\$#", fn(array $m): never => $this->presentationHeartbeat($m[0])],
+            ['POST', "#^/api/presentations/$id/end\$#", fn(array $m): never => $this->presentationEnd($m[0])],
+            ['GET', '#^/api/admin/pads$#', fn(array $m): never => $this->adminPads()],
+            ['GET', "#^/events/pad/$id\$#", fn(array $m): never => $this->subscribePad($m[0])],
+            ['GET', "#^/events/presentation/$id\$#", fn(array $m): never => $this->subscribePresentation($m[0])],
         ];
 
         $pathMatched = false;
@@ -144,7 +152,7 @@ final class App
         // file names carry a content hash (see frontend/build.mjs); the manifest names the current ones
         $manifest = json_decode((string) @file_get_contents($this->webRoot . '/assets/manifest.json'), true);
         $assets = [
-            'js'  => '/assets/' . (is_array($manifest) && is_string($manifest['js'] ?? null) ? $manifest['js'] : 'missing.js'),
+            'js' => '/assets/' . (is_array($manifest) && is_string($manifest['js'] ?? null) ? $manifest['js'] : 'missing.js'),
             'css' => '/assets/' . (is_array($manifest) && is_string($manifest['css'] ?? null) ? $manifest['css'] : 'missing.css'),
         ];
         header('Content-Type: text/html; charset=utf-8');
@@ -161,12 +169,12 @@ final class App
     private function me(): never
     {
         Http::json([
-            'role'      => $this->role,
-            'access'    => $this->config->access,
-            'can_read'  => $this->auth->canRead($this->role),
+            'role' => $this->role,
+            'access' => $this->config->access,
+            'can_read' => $this->auth->canRead($this->role),
             'can_write' => $this->auth->canWrite($this->role),
-            'csrf'      => $this->auth->csrfToken($this->cookie, $this->now),
-            'uploads'   => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
+            'csrf' => $this->auth->csrfToken($this->cookie, $this->now),
+            'uploads' => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
         ]);
     }
 
@@ -192,9 +200,9 @@ final class App
     private function setAuthCookie(string $value, int $expires): void
     {
         setcookie(Auth::COOKIE, $value, [
-            'expires'  => $expires,
-            'path'     => '/',
-            'secure'   => true, // browsers also accept Secure cookies on http://localhost
+            'expires' => $expires,
+            'path' => '/',
+            'secure' => true,  // browsers also accept Secure cookies on http://localhost
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
@@ -285,7 +293,7 @@ final class App
         $this->requireWrite();
         $this->requirePad($id);
         if ($this->role === Auth::ANON) {
-            $this->rateLimit('update', 600, 60); // only reachable when access is "public"
+            $this->rateLimit('update', 600, 60);  // only reachable when access is "public"
         }
 
         // A burst of keystrokes as separate Yjs updates, each with its offset in ms from the first one.
@@ -327,7 +335,9 @@ final class App
         Http::json(['ok' => true]);
     }
 
-    /** Random id each browser tab picks, so it can recognise its own messages coming back. */
+    /**
+     * Random id each browser tab picks, so it can recognise its own messages coming back.
+     */
     private function clientId(): string
     {
         $client = $_SERVER['HTTP_X_CLIENT_ID'] ?? '';
@@ -467,13 +477,13 @@ final class App
     {
         $this->requireRead();
         $this->requirePad($id);
-        (new \Nchan())->subscribe('pad_' . $id);
+        new \Nchan()->subscribe('pad_' . $id);
     }
 
     private function subscribePresentation(string $pid): never
     {
         $this->requireRead();
         $this->presentations->get($pid, $this->now) ?? throw new HttpError(404, 'Presentation not found');
-        (new \Nchan())->subscribe('pres_' . $pid);
+        new \Nchan()->subscribe('pres_' . $pid);
     }
 }

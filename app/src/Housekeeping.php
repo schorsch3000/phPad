@@ -6,7 +6,9 @@ namespace Phpad;
 
 use PDO;
 
-/** Periodic cleanup: run by app/bin/cleanup (cron) and on about 1 % of requests. */
+/**
+ * Periodic cleanup: run by app/bin/cleanup (cron) and on about 1 % of requests.
+ */
 final class Housekeeping
 {
     public static function run(PDO $db, Config $config, Uploads $uploads, Presentations $presentations, Counter $counter, int $now): void

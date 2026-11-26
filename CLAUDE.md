@@ -8,24 +8,28 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor: plain PHP +
 
 ## Commands
 
+Everything goes through the Makefile (`make` lists the targets):
+
 ```bash
-composer install && npm ci          # dev tools (PHPUnit, PHPStan, esbuild, Playwright)
-npm run build                       # bundle frontend/src -> htdocs/assets (committed; CI fails if stale)
-npm run watch                       # rebuild on change, with source maps
-vendor/bin/phpunit                  # PHP unit tests
-vendor/bin/phpunit --filter AuthTest            # one class; --filter 'AuthTest::testAccessLevels' for one test
-vendor/bin/phpstan analyse --memory-limit=512M  # level 8
-dev/up / dev/down                   # local stack on http://localhost:8080 (passwords: user / admin)
-npx playwright test                 # end-to-end; starts its own stack on :8181 via dev/up
-npx playwright test -g "presenter"  # one end-to-end test by name
+make install        # Composer + npm dev tools, pretty-php PHAR, enables the pre-commit hook
+make build          # bundle frontend/src -> htdocs/assets (committed; build-check fails if stale)
+make up / make down # local stack on http://localhost:8080 (passwords: user / admin)
+make check          # everything the pre-commit hook and CI run: analyse + format-check + build-check + test
+make analyse        # lint-php, stan (PHPStan level 8), rector-check, eslint
+make test-php       # PHPUnit;  vendor/bin/phpunit --filter 'AuthTest::testAccessLevels' for one test
+make test-e2e       # Playwright, starts its own stack on :8181;  npx playwright test -g "presenter" for one
+make fix            # applies Rector, then formats (pretty-php for PHP, Prettier for the rest)
 ```
+
+- `make check` never changes source files (only `build-check` rebuilds `htdocs/assets`). After editing code, run `make fix` before committing, or the pre-commit hook fails on `rector-check` / `format-check`.
+- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. `app/src/Nchan.php` is excluded from Rector and pretty-php so it stays identical to `nchan-setup/`. Prettier skips `composer.json`, `package.json` (their tools write them) and `idea.md`.
 
 - `dev/up` runs nginx (with nchan) and php-fpm as the current user, with configs rendered into `dev/run/`. It stops any running dev stack first, so the e2e run and a manual `dev/up` cannot run at the same time (both need the nchan publish port 8090).
 - The nchan module creates `/var/lib/nginx/body` at startup regardless of config; that folder must exist and be writable (the container image does this).
 - `dev/nginx/nchan.conf` and `dev/nginx/nchan-sub.conf` are verbatim copies of the production configs. Keep them unchanged; local differences belong in the `*.template` files.
 - Frontend changes are not visible until `npm run build`, and the built `htdocs/assets/` must be committed with them. Built files carry content hashes; `htdocs/assets/manifest.json` tells `App::shell()` the current entry script and stylesheet. The editor views are lazy-loaded chunks (the start page preloads them). Views import `navigate` from `router.js`, never from `main.js`, because importing `main.js` would copy the stylesheet into every chunk.
 - The dev container allows only 1024 processes/threads (`/sys/fs/cgroup/pids.max`). Chromium uses many, so e2e tests must open browser contexts through `newUser()` from `tests/e2e/helpers.js` and import `test` from there: its automatic fixture closes them after each test. Leaked contexts exhausted the limit once and crashed the whole session.
-- Run long e2e runs detached (`setsid nohup npx playwright test > dev/run/e2e.log 2>&1 &`) and poll the log, so a crash cannot take the session down.
+- Run long e2e or `make check` runs detached (`setsid nohup make check > dev/run/check.log 2>&1 &`) and poll the log, so a crash cannot take the session down.
 
 ## Architecture
 
@@ -34,6 +38,7 @@ npx playwright test -g "presenter"  # one end-to-end test by name
 **Request flow:** nginx `try_files` sends everything to `htdocs/index.php` → `App::run()` loads `config.json` (on every request, so config edits apply at once), opens SQLite (running pending migrations from `app/migrations/`), and dispatches through the route table in `App::dispatch()`. Handlers throw `HttpError` for error responses; `Http::json()` sends and exits.
 
 **Live sync:** the server never interprets the document.
+
 - The browser (`frontend/src/sync.js`, `PadSync`) batches Yjs updates and POSTs them. PHP appends the bytes to the `updates` table, then publishes them on the nchan channel `pad_<id>`.
 - Clients open the EventSource first and load in `onopen`; every reconnect calls `catchUp()` with `?after=<seq>`.
 - Sequence numbers are global across pads, not contiguous per pad. `syncedSeq` therefore only advances from load responses, never from live messages.

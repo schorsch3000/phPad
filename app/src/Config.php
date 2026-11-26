@@ -7,32 +7,30 @@ namespace Phpad;
 /**
  * The config.json in the data folder. Read on every request, so edits take effect immediately.
  */
-final class Config
+final readonly class Config
 {
-    public const ACCESS_PUBLIC = 'public';
-    public const ACCESS_PUBLIC_READ = 'public-read';
-    public const ACCESS_PRIVATE = 'private';
-
-    public const UPLOADS_OFF = 'off';
-    public const UPLOADS_ON = 'on';
-    public const UPLOADS_EXPIRE = 'expire';
+    public const string ACCESS_PUBLIC = 'public';
+    public const string ACCESS_PUBLIC_READ = 'public-read';
+    public const string ACCESS_PRIVATE = 'private';
+    public const string UPLOADS_OFF = 'off';
+    public const string UPLOADS_ON = 'on';
+    public const string UPLOADS_EXPIRE = 'expire';
 
     /**
      * @param array<string, list<string>> $passwords role => password hashes
      */
     private function __construct(
-        public readonly string $access,
-        public readonly string $serverSecret,
-        public readonly array $passwords,
-        public readonly string $uploadMode,
-        public readonly int $uploadTtlDays,
-        public readonly int $uploadMaxBytes,
-        public readonly int $keepAllDays,
-        public readonly int $dailyDays,
-        public readonly int $weeklyDays,
-        public readonly bool $rateLimits,
-    ) {
-    }
+        public string $access,
+        public string $serverSecret,
+        public array $passwords,
+        public string $uploadMode,
+        public int $uploadTtlDays,
+        public int $uploadMaxBytes,
+        public int $keepAllDays,
+        public int $dailyDays,
+        public int $weeklyDays,
+        public bool $rateLimits,
+    ) {}
 
     public static function load(string $file): self
     {
@@ -47,7 +45,9 @@ final class Config
         return self::fromArray($data);
     }
 
-    /** @param array<mixed> $data */
+    /**
+     * @param array<mixed> $data
+     */
     public static function fromArray(array $data): self
     {
         $access = $data['access'] ?? null;
@@ -101,7 +101,9 @@ final class Config
         );
     }
 
-    /** @param array<mixed> $section */
+    /**
+     * @param array<mixed> $section
+     */
     private static function positiveInt(array $section, string $key, int $default, string $prefix): int
     {
         $value = $section[$key] ?? $default;

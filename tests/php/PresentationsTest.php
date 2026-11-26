@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 
 final class PresentationsTest extends TestCase
 {
-    private const NOW = 1_800_000_000;
+    private const int NOW = 1_800_000_000;
 
     private Presentations $presentations;
     private string $padId;
@@ -21,7 +21,7 @@ final class PresentationsTest extends TestCase
     {
         $db = Db::open(':memory:', __DIR__ . '/../../app/migrations');
         $this->presentations = new Presentations($db);
-        $this->padId = (new PadStore($db))->create(self::NOW);
+        $this->padId = new PadStore($db)->create(self::NOW);
     }
 
     private function expectStatus(int $status, callable $fn): void
@@ -38,7 +38,7 @@ final class PresentationsTest extends TestCase
     {
         ['id' => $id, 'token' => $token] = $this->presentations->start($this->padId, self::NOW);
 
-        $this->presentations->control($id, $token, self::NOW); // no exception
+        $this->presentations->control($id, $token, self::NOW);  // no exception
         $this->expectStatus(403, fn() => $this->presentations->control($id, 'wrong', self::NOW));
         $this->expectStatus(403, fn() => $this->presentations->control($id, null, self::NOW));
 

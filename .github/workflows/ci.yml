@@ -15,14 +15,11 @@ jobs:
       - name: Install PHP
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git unzip composer \
+          apt-get install -y --no-install-recommends ca-certificates git unzip curl make composer \
             php8.4-cli php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-xml
       - uses: actions/checkout@v4
-      - run: composer install --no-interaction --no-progress
-      - name: Syntax check
-        run: for f in $(find app public tests/php -name '*.php') app/bin/*; do php -l "$f" > /dev/null || exit 1; done
-      - run: vendor/bin/phpstan analyse --memory-limit=512M --no-progress
-      - run: vendor/bin/phpunit
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: make lint-php stan rector-check format-check-php test-php
 
   frontend:
     runs-on: ubuntu-latest
@@ -32,10 +29,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - name: Committed build is up to date
-        run: git diff --exit-code -- htdocs/assets || (echo "Run 'npm run build' and commit htdocs/assets." && exit 1)
+      - run: make eslint format-check-js build-check
 
   e2e:
     runs-on: ubuntu-latest
@@ -45,7 +39,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git curl procps \
-            nginx libnginx-mod-nchan php8.4-fpm php8.4-cli php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu \
+            make nginx libnginx-mod-nchan php8.4-fpm php8.4-cli php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu \
             chromium fonts-liberation fonts-noto-color-emoji nodejs npm
           # the nchan module always creates this folder at startup, whatever the config says
           mkdir -p /var/lib/nginx/body
@@ -55,7 +49,7 @@ jobs:
       - name: Run end-to-end tests as a normal user
         run: |
           chown -R ci .
-          su ci -c 'npm ci && PHPAD_CHROMIUM=/usr/bin/chromium npx playwright test'
+          su ci -c 'PHPAD_CHROMIUM=/usr/bin/chromium make test-e2e'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

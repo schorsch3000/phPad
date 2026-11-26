@@ -1,4 +1,14 @@
-import { createPad, editorText, expect, login, newUser, resetConfig, test, typeInEditor, writeConfig } from './helpers.js';
+import {
+    createPad,
+    editorText,
+    expect,
+    login,
+    newUser,
+    resetConfig,
+    test,
+    typeInEditor,
+    writeConfig,
+} from './helpers.js';
 
 test.beforeEach(resetConfig);
 
@@ -67,7 +77,10 @@ test('images can be uploaded and appear in the preview', async ({ browser }) => 
     await editorText(alice.page).click();
 
     // 1x1 red PNG
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+    const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+        'base64',
+    );
     await alice.page.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
 
     await expect(editorText(alice.page)).toContainText('![dot](/img/');
@@ -87,7 +100,11 @@ test('uploads can be switched off', async ({ browser }) => {
         const me = await (await fetch('/api/me')).json();
         const form = new FormData();
         form.append('image', new Blob(['x'], { type: 'image/png' }), 'x.png');
-        const res = await fetch(`/api${p.replace('/p/', '/pads/')}/uploads`, { method: 'POST', body: form, headers: { 'X-CSRF-Token': me.csrf } });
+        const res = await fetch(`/api${p.replace('/p/', '/pads/')}/uploads`, {
+            method: 'POST',
+            body: form,
+            headers: { 'X-CSRF-Token': me.csrf },
+        });
         return res.status;
     }, path);
     expect(status).toBe(403);

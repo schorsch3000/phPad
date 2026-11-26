@@ -58,10 +58,18 @@ export function timeAgo(ms) {
 
 /** Modal dialog using <dialog>. Returns the element; content is built by the caller. */
 export function modal(title, ...content) {
-    const dialog = h('dialog', { class: 'modal', 'aria-labelledby': 'modal-title' },
-        h('div', { class: 'modal-head' },
+    const dialog = h(
+        'dialog',
+        { class: 'modal', 'aria-labelledby': 'modal-title' },
+        h(
+            'div',
+            { class: 'modal-head' },
             h('h2', { id: 'modal-title' }, title),
-            h('button', { class: 'icon-btn ghost', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('close')),
+            h(
+                'button',
+                { class: 'icon-btn ghost', 'aria-label': 'Close', onclick: () => dialog.close() },
+                icon('close'),
+            ),
         ),
         ...content,
     );
@@ -86,10 +94,21 @@ export function toast(message) {
  * @returns {{element: HTMLElement, dispose: () => void}}
  */
 export function menuButton(label, items) {
-    const buttons = items.map((item) => h('button', {
-        role: 'menuitem', tabindex: '-1', class: item.danger ? 'danger' : undefined,
-        onclick: () => { close(); item.onSelect(); },
-    }, item.label));
+    const buttons = items.map((item) =>
+        h(
+            'button',
+            {
+                role: 'menuitem',
+                tabindex: '-1',
+                class: item.danger ? 'danger' : undefined,
+                onclick: () => {
+                    close();
+                    item.onSelect();
+                },
+            },
+            item.label,
+        ),
+    );
     const menu = h('div', { class: 'menu', role: 'menu', hidden: true }, buttons);
     const trigger = h('button', { class: 'btn small', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, label);
     const element = h('div', { class: 'menu-wrap' }, trigger, menu);
@@ -108,8 +127,14 @@ export function menuButton(label, items) {
 
     trigger.addEventListener('click', () => (menu.hidden ? open() : close()));
     trigger.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowDown') { e.preventDefault(); open(0); }
-        if (e.key === 'ArrowUp') { e.preventDefault(); open(buttons.length - 1); }
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            open(0);
+        }
+        if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            open(buttons.length - 1);
+        }
     });
     menu.addEventListener('keydown', (e) => {
         const i = buttons.indexOf(document.activeElement);
@@ -124,7 +149,9 @@ export function menuButton(label, items) {
             close();
         }
     });
-    const onOutside = (e) => { if (!element.contains(e.target)) close(); };
+    const onOutside = (e) => {
+        if (!element.contains(e.target)) close();
+    };
     document.addEventListener('click', onOutside);
 
     return { element, dispose: () => document.removeEventListener('click', onOutside) };

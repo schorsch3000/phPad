@@ -10,15 +10,15 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import { api, clientId, fromBase64, toBase64 } from './api.js';
 
 const REMOTE = 'remote';
-const SEND_DELAY = 100;          // ms to collect keystrokes into one POST
+const SEND_DELAY = 100; // ms to collect keystrokes into one POST
 const AWARENESS_DELAY = 100;
-const CHECKPOINT_IDLE = 60_000;  // checkpoint after this much quiet time following local edits
-const CHECKPOINT_MAX = 300_000;  // ... or at the latest this long after the first unsaved edit
+const CHECKPOINT_IDLE = 60_000; // checkpoint after this much quiet time following local edits
+const CHECKPOINT_MAX = 300_000; // ... or at the latest this long after the first unsaved edit
 // Bursts are sent as single keystrokes with their timing, so others can replay them as typed.
 // Larger or longer bursts (a big edit, everything typed while offline) are sent merged, in one step.
-const MAX_STEPS = 100;           // the server accepts at most this many per POST
-const MAX_REPLAY_SPAN = 3_000;   // ms; the server accepts offsets up to 5000
-const MAX_REPLAY_LAG = 500;      // ms; when replays fall further behind than this, catch up at once
+const MAX_STEPS = 100; // the server accepts at most this many per POST
+const MAX_REPLAY_SPAN = 3_000; // ms; the server accepts offsets up to 5000
+const MAX_REPLAY_LAG = 500; // ms; when replays fall further behind than this, catch up at once
 
 export class PadSync extends EventTarget {
     /**
@@ -41,7 +41,7 @@ export class PadSync extends EventTarget {
         this.loaded = false;
         this.liveQueue = [];
 
-        this.pending = [];       // local updates not yet sent: {update, at}
+        this.pending = []; // local updates not yet sent: {update, at}
         this.sendTimer = null;
         this.replayEnd = new Map(); // per remote tab: when its last scheduled step will be applied
         this.sending = false;
@@ -106,7 +106,11 @@ export class PadSync extends EventTarget {
         this.awareness.setLocalState(null);
         clearTimeout(this.awarenessTimer); // setLocalState scheduled a normal send; this one replaces it
         const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
-        api(`/api/pads/${this.padId}/awareness`, { method: 'POST', json: { data: toBase64(update) }, keepalive: true }).catch(() => {});
+        api(`/api/pads/${this.padId}/awareness`, {
+            method: 'POST',
+            json: { data: toBase64(update) },
+            keepalive: true,
+        }).catch(() => {});
     }
 
     /** True while local edits have not reached the server yet. */
@@ -213,9 +217,10 @@ export class PadSync extends EventTarget {
         this.pending = [];
         const first = batch[0].at;
         const span = batch[batch.length - 1].at - first;
-        const steps = batch.length > MAX_STEPS || span > MAX_REPLAY_SPAN
-            ? [{ t: 0, u: toBase64(Y.mergeUpdates(batch.map((p) => p.update))) }]
-            : batch.map((p) => ({ t: Math.round(p.at - first), u: toBase64(p.update) }));
+        const steps =
+            batch.length > MAX_STEPS || span > MAX_REPLAY_SPAN
+                ? [{ t: 0, u: toBase64(Y.mergeUpdates(batch.map((p) => p.update))) }]
+                : batch.map((p) => ({ t: Math.round(p.at - first), u: toBase64(p.update) }));
         try {
             await api(`/api/pads/${this.padId}/updates`, { method: 'POST', json: { steps } });
             this.retryDelay = 1000;
@@ -257,7 +262,12 @@ export class PadSync extends EventTarget {
             this.applyLoad(await api(`/api/pads/${this.padId}?after=${this.syncedSeq ?? 0}`));
             await api(`/api/pads/${this.padId}/checkpoints`, {
                 method: 'POST',
-                json: { upto_seq: this.syncedSeq ?? 0, state: toBase64(Y.encodeStateAsUpdate(this.doc)), text: this.text.toString(), kind },
+                json: {
+                    upto_seq: this.syncedSeq ?? 0,
+                    state: toBase64(Y.encodeStateAsUpdate(this.doc)),
+                    text: this.text.toString(),
+                    kind,
+                },
             });
             this.dirtySince = null;
         } catch (err) {
@@ -279,8 +289,12 @@ export class PadSync extends EventTarget {
         let start = 0;
         while (start < current.length && start < text.length && current[start] === text[start]) start++;
         let end = 0;
-        while (end < current.length - start && end < text.length - start
-            && current[current.length - 1 - end] === text[text.length - 1 - end]) end++;
+        while (
+            end < current.length - start &&
+            end < text.length - start &&
+            current[current.length - 1 - end] === text[text.length - 1 - end]
+        )
+            end++;
         this.doc.transact(() => {
             this.text.delete(start, current.length - start - end);
             this.text.insert(start, text.slice(start, text.length - end));

@@ -14,8 +14,12 @@ export function historyDrawer(sync, canWrite) {
     const restoreBtn = h('button', { class: 'btn primary', disabled: true }, 'Restore this version');
     let selected = null;
 
-    const drawer = h('aside', { class: 'drawer', 'aria-label': 'History' },
-        h('div', { class: 'drawer-head' },
+    const drawer = h(
+        'aside',
+        { class: 'drawer', 'aria-label': 'History' },
+        h(
+            'div',
+            { class: 'drawer-head' },
             h('h2', {}, 'History'),
             h('button', { class: 'icon-btn ghost', 'aria-label': 'Close history', onclick: close }, icon('close')),
         ),
@@ -26,13 +30,28 @@ export function historyDrawer(sync, canWrite) {
     async function load() {
         try {
             const items = await api(`/api/pads/${sync.padId}/checkpoints`);
-            list.replaceChildren(...items.map((cp) => h('li', {},
-                h('button', { class: 'history-item', 'data-id': cp.id, onclick: () => select(cp) },
-                    h('span', {}, formatTime(cp.created_at)),
-                    h('span', { class: 'muted' }, cp.kind === 'restore' ? 'Restored' : cp.title || 'Untitled'),
+            list.replaceChildren(
+                ...items.map((cp) =>
+                    h(
+                        'li',
+                        {},
+                        h(
+                            'button',
+                            { class: 'history-item', 'data-id': cp.id, onclick: () => select(cp) },
+                            h('span', {}, formatTime(cp.created_at)),
+                            h('span', { class: 'muted' }, cp.kind === 'restore' ? 'Restored' : cp.title || 'Untitled'),
+                        ),
+                    ),
                 ),
-            )));
-            if (items.length === 0) list.append(h('li', { class: 'muted empty' }, 'No saved versions yet. Versions are saved a minute after editing stops.'));
+            );
+            if (items.length === 0)
+                list.append(
+                    h(
+                        'li',
+                        { class: 'muted empty' },
+                        'No saved versions yet. Versions are saved a minute after editing stops.',
+                    ),
+                );
         } catch (err) {
             toast(err.message);
         }
@@ -42,7 +61,8 @@ export function historyDrawer(sync, canWrite) {
         try {
             const { text } = await api(`/api/pads/${sync.padId}/checkpoints/${cp.id}`);
             selected = text;
-            for (const b of list.querySelectorAll('.history-item')) b.classList.toggle('selected', b.dataset.id === String(cp.id));
+            for (const b of list.querySelectorAll('.history-item'))
+                b.classList.toggle('selected', b.dataset.id === String(cp.id));
             renderInto(preview, text);
             restoreBtn.disabled = false;
         } catch (err) {

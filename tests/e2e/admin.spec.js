@@ -26,7 +26,10 @@ test('admins list all pads and delete one; people on it see that it is gone', as
     await expect(row).toHaveCount(0);
 
     await expect(user.page.getByText('This pad was deleted')).toBeVisible();
-    const gone = await admin.page.evaluate(async (p) => (await fetch(`/api${p.replace('/p/', '/pads/')}`)).status, path);
+    const gone = await admin.page.evaluate(
+        async (p) => (await fetch(`/api${p.replace('/p/', '/pads/')}`)).status,
+        path,
+    );
     expect(gone).toBe(404);
 });
 

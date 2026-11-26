@@ -35,18 +35,25 @@ export function renderMarkdown(text) {
 
 /** Slides are separated by a line containing only "---". */
 export function splitSlides(text) {
-    return text.split(/^---[ \t]*$/m).map((s) => s.trim()).filter((s, i, all) => s !== '' || all.length === 1);
+    return text
+        .split(/^---[ \t]*$/m)
+        .map((s) => s.trim())
+        .filter((s, i, all) => s !== '' || all.length === 1);
 }
 
 /** Puts sanitized HTML into el; images that fail to load (expired uploads) become a placeholder. */
 export function renderInto(el, text) {
     el.innerHTML = renderMarkdown(text);
     for (const img of el.querySelectorAll('img')) {
-        img.addEventListener('error', () => {
-            const placeholder = document.createElement('span');
-            placeholder.className = 'img-missing';
-            placeholder.textContent = `Image not available${img.alt ? `: ${img.alt}` : ''}`;
-            img.replaceWith(placeholder);
-        }, { once: true });
+        img.addEventListener(
+            'error',
+            () => {
+                const placeholder = document.createElement('span');
+                placeholder.className = 'img-missing';
+                placeholder.textContent = `Image not available${img.alt ? `: ${img.alt}` : ''}`;
+                img.replaceWith(placeholder);
+            },
+            { once: true },
+        );
     }
 }

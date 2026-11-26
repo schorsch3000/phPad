@@ -4,7 +4,9 @@ import { defineConfig } from '@playwright/test';
 import { existsSync } from 'node:fs';
 
 export const PORT = Number(process.env.PHPAD_E2E_PORT || 8181);
-const chromium = process.env.PHPAD_CHROMIUM || (existsSync('/usr/bin/chromium') && !process.env.CI ? '/usr/bin/chromium' : undefined);
+const chromium =
+    process.env.PHPAD_CHROMIUM ||
+    (existsSync('/usr/bin/chromium') && !process.env.CI ? '/usr/bin/chromium' : undefined);
 
 export default defineConfig({
     testDir: 'tests/e2e',

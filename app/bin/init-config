@@ -17,11 +17,11 @@ if (file_exists($file)) {
     exit(0);
 }
 $config = [
-    'access'        => 'public-read',
+    'access' => 'public-read',
     'server_secret' => bin2hex(random_bytes(32)),
-    'passwords'     => ['user' => [], 'admin' => []],
-    'uploads'       => ['mode' => 'off', 'ttl_days' => 30, 'max_bytes' => 5000000],
-    'history'       => ['keep_all_days' => 7, 'daily_days' => 30, 'weekly_days' => 365],
+    'passwords' => ['user' => [], 'admin' => []],
+    'uploads' => ['mode' => 'off', 'ttl_days' => 30, 'max_bytes' => 5000000],
+    'history' => ['keep_all_days' => 7, 'daily_days' => 30, 'weekly_days' => 365],
 ];
 file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 chmod($file, 0600);

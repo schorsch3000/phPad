@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Runs all static analysis, the format check and all tests before a commit (about 1.5 minutes).
+# It checks the working tree, not only what is staged. Skip in an emergency with `git commit --no-verify`.
+# Enable with `make hooks`.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+exec make --no-print-directory check

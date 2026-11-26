@@ -59,7 +59,9 @@ final class Http
         return $bytes;
     }
 
-    /** @param positive-int $bytes */
+    /**
+     * @param positive-int $bytes
+     */
     public static function randomId(int $bytes = 16): string
     {
         return rtrim(strtr(base64_encode(random_bytes($bytes)), '+/', '-_'), '=');

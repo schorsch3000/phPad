@@ -10,23 +10,28 @@ use PDO;
  * Image uploads. Every image is decoded and re-encoded with GD: this strips metadata (EXIF, GPS)
  * and makes sure the stored file is a plain image, not a file that only looks like one.
  */
-final class Uploads
+final readonly class Uploads
 {
-    private const MAX_PIXELS = 40_000_000;
+    private const int MAX_PIXELS = 40_000_000;
 
-    /** image type => [mime, extension] */
-    private const TYPES = [
-        IMAGETYPE_PNG  => ['image/png', 'png'],
+    /**
+     * image type => [mime, extension]
+     */
+    private const array TYPES = [
+        IMAGETYPE_PNG => ['image/png', 'png'],
         IMAGETYPE_JPEG => ['image/jpeg', 'jpg'],
-        IMAGETYPE_GIF  => ['image/gif', 'gif'],
+        IMAGETYPE_GIF => ['image/gif', 'gif'],
         IMAGETYPE_WEBP => ['image/webp', 'webp'],
     ];
 
-    public function __construct(private readonly PDO $db, private readonly string $dir)
-    {
-    }
+    public function __construct(
+        private PDO $db,
+        private string $dir
+    ) {}
 
-    /** Stores the uploaded file for a pad and returns its id. */
+    /**
+     * Stores the uploaded file for a pad and returns its id.
+     */
     public function store(string $padId, string $tmpFile, Config $config, int $now): string
     {
         if (filesize($tmpFile) > $config->uploadMaxBytes) {
@@ -54,9 +59,9 @@ final class Uploads
 
         imagesavealpha($image, true);
         $ok = match ($ext) {
-            'png'  => imagepng($image, $path, 9),
-            'jpg'  => imagejpeg($image, $path, 85),
-            'gif'  => imagegif($image, $path),
+            'png' => imagepng($image, $path, 9),
+            'jpg' => imagejpeg($image, $path, 85),
+            'gif' => imagegif($image, $path),
             'webp' => imagewebp($image, $path, 85),
         };
         if (!$ok) {
@@ -64,12 +69,16 @@ final class Uploads
         }
 
         $expires = $config->uploadMode === Config::UPLOADS_EXPIRE ? $now + $config->uploadTtlDays * 86400 : null;
-        $this->db->prepare('INSERT INTO uploads (id, pad_id, mime, bytes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+        $this
+            ->db
+            ->prepare('INSERT INTO uploads (id, pad_id, mime, bytes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute([$id, $padId, $mime, (int) filesize($path), $now, $expires]);
         return $id;
     }
 
-    /** @return array{pad_id: string, mime: string, path: string}|null */
+    /**
+     * @return array{pad_id: string, mime: string, path: string}|null
+     */
     public function find(string $id, int $now): ?array
     {
         if (!preg_match(PadStore::ID_PATTERN, $id)) {
@@ -85,7 +94,9 @@ final class Uploads
         return ['pad_id' => $row['pad_id'], 'mime' => $row['mime'], 'path' => "{$this->dir}/$id.$ext"];
     }
 
-    /** @param list<string> $ids */
+    /**
+     * @param list<string> $ids
+     */
     public function removeFiles(array $ids): void
     {
         foreach ($ids as $id) {

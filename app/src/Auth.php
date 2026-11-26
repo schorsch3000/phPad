@@ -14,20 +14,21 @@ namespace Phpad;
  * Removing a password from the config makes its hash unfindable, so every cookie
  * issued with it stops verifying. Changing server_secret logs out everyone.
  */
-final class Auth
+final readonly class Auth
 {
-    public const COOKIE = 'phpad_auth';
-    public const MAX_AGE = 400 * 86400; // browsers cap cookie lifetime at 400 days
+    public const string COOKIE = 'phpad_auth';
+    public const MAX_AGE = 400 * 86400;  // browsers cap cookie lifetime at 400 days
+    public const string ANON = 'anon';
+    public const string USER = 'user';
+    public const string ADMIN = 'admin';
 
-    public const ANON = 'anon';
-    public const USER = 'user';
-    public const ADMIN = 'admin';
+    public function __construct(
+        private Config $config
+    ) {}
 
-    public function __construct(private readonly Config $config)
-    {
-    }
-
-    /** Returns the cookie value for a valid password, or null. Admin passwords win over user passwords. */
+    /**
+     * Returns the cookie value for a valid password, or null. Admin passwords win over user passwords.
+     */
     public function login(string $password, int $now): ?string
     {
         foreach ([self::ADMIN, self::USER] as $role) {
@@ -41,14 +42,18 @@ final class Auth
         return null;
     }
 
-    /** Role of a cookie value: ADMIN, USER, or ANON if missing, expired or no longer valid. */
+    /**
+     * Role of a cookie value: ADMIN, USER, or ANON if missing, expired or no longer valid.
+     */
     public function role(?string $cookie, int $now): string
     {
         $parts = $this->verify($cookie, $now);
         return $parts === null ? self::ANON : $parts['role'];
     }
 
-    /** CSRF token for a valid cookie, null otherwise. Anonymous requests have nothing to forge. */
+    /**
+     * CSRF token for a valid cookie, null otherwise. Anonymous requests have nothing to forge.
+     */
     public function csrfToken(?string $cookie, int $now): ?string
     {
         $parts = $this->verify($cookie, $now);
@@ -60,7 +65,9 @@ final class Auth
         return substr(hash('sha256', $hash), 0, 16);
     }
 
-    /** @return array{role: string, mac: string}|null */
+    /**
+     * @return array{role: string, mac: string}|null
+     */
     private function verify(?string $cookie, int $now): ?array
     {
         if ($cookie === null || !preg_match('/^(user|admin)\.([0-9a-f]{16})\.(\d{1,12})\.([0-9a-f]{64})$/', $cookie, $m)) {
