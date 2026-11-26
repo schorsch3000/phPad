@@ -85,3 +85,32 @@ test('leaving a pad removes the cursor at once; names can be changed', async ({ 
     // well under the 30 s awareness timeout
     await expect(alice.page.locator('.pad-foot')).toContainText('1 online', { timeout: 5_000 });
 });
+
+test('switching to another tab hides the cursor but keeps the user online', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await typeInEditor(alice.page, 'hello');
+    await bob.page.goto(path);
+    const aliceCursor = bob.page.locator('.cm-ySelectionInfo', { hasText: 'Alice' });
+    await expect(aliceCursor).toBeAttached();
+
+    // Alice switches to another tab
+    await alice.page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(aliceCursor).toHaveCount(0);
+    await expect(bob.page.locator('.pad-foot')).toContainText('2 online');
+
+    // and comes back. A real tab switch blurs and refocuses the editor, which brings the cursor back;
+    // the simulated one does not, so moving the cursor stands in for that editor update.
+    await alice.page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await alice.page.keyboard.press('ArrowLeft');
+    await expect(aliceCursor).toBeAttached();
+});

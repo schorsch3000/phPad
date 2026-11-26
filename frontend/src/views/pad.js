@@ -266,13 +266,20 @@ export function padView(root, me, padId) {
         function onPageShow(e) {
             if (e.persisted) sync.awareness.setLocalStateField('user', { name: getName(), ...getColor() }); // back from bfcache
         }
+        // switching to another tab: the cursor disappears for the others, the user stays online;
+        // back in the tab, the editor regains focus and y-codemirror shows the cursor again
+        function onVisibilityChange() {
+            if (document.visibilityState === 'hidden') sync.hideCursor();
+        }
         window.addEventListener('beforeunload', onBeforeUnload);
         window.addEventListener('pagehide', onPageHide);
         window.addEventListener('pageshow', onPageShow);
+        document.addEventListener('visibilitychange', onVisibilityChange);
         timers.push(() => {
             window.removeEventListener('beforeunload', onBeforeUnload);
             window.removeEventListener('pagehide', onPageHide);
             window.removeEventListener('pageshow', onPageShow);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
         });
 
         // --- uploads

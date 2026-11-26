@@ -91,7 +91,8 @@ format-check-js: node_modules/.installed
 
 build-check: node_modules/.installed ## fail if the committed frontend build is out of date
 	@npm run --silent build > /dev/null 2>&1 || npm run build
-	@if [ -n "$$(git status --porcelain -- htdocs/assets)" ]; then \
+	@# compare against the index, so staged build output counts as up to date (the pre-commit case)
+	@if ! git diff --quiet -- htdocs/assets || [ -n "$$(git ls-files --others --exclude-standard -- htdocs/assets)" ]; then \
 		echo "htdocs/assets is out of date: the fresh build differs. Add the rebuilt files to your commit."; \
 		git status --short -- htdocs/assets; exit 1; \
 	fi

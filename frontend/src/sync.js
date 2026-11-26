@@ -99,6 +99,17 @@ export class PadSync extends EventTarget {
         this.awareness.destroy();
     }
 
+    /**
+     * Hides this tab's cursor from the others while the user stays listed as online (tab in the background).
+     * y-codemirror keeps the cursor on blur on purpose and sets it again once the editor has focus.
+     */
+    hideCursor() {
+        if (this.status === 'deleted' || this.awareness.getLocalState()?.cursor == null) return;
+        this.awareness.setLocalStateField('cursor', null);
+        clearTimeout(this.awarenessTimer); // send now: timers in background tabs are throttled
+        this.sendAwareness();
+    }
+
     /** Tells the others right away that this tab is gone, so its cursor disappears (instead of after 30 s). */
     leave() {
         if (this.status === 'deleted' || !this.awareness.getLocalState()) return;
