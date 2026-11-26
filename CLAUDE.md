@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor: plain PHP + SQLite on the server, nginx + nchan for live push, Yjs + CodeMirror 6 in the browser. `DESIGN.md` holds the design decisions (sync model, auth, history, uploads, presentations, endpoints, data model). Read it before changing behaviour and update it when a decision changes. `idea.md` is the original brief; `nchan-setup/` is the reference kit the `Nchan` class comes from.
+phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor: plain PHP + SQLite on the server, nginx + nchan for live push, Yjs + CodeMirror 6 in the browser. `DESIGN.md` holds the design decisions (sync model, auth, history, uploads, presentations, endpoints, data model). Read it before changing behaviour and update it when a decision changes.
 
 ## Commands
 
@@ -22,7 +22,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 ```
 
 - `make check` never changes source files (only `build-check` rebuilds `htdocs/assets`). After editing code, run `make fix` before committing, or the pre-commit hook fails on `rector-check` / `format-check`.
-- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. `app/src/Nchan.php` is excluded from Rector and pretty-php so it stays identical to `nchan-setup/`. Prettier skips `composer.json`, `package.json` (their tools write them) and `idea.md`.
+- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. Prettier skips `composer.json` and `package.json`, because Composer and npm write them.
 
 - `dev/up` runs nginx (with nchan) and php-fpm as the current user, with configs rendered into `dev/run/`. It stops any running dev stack first, so the e2e run and a manual `dev/up` cannot run at the same time (both need the nchan publish port 8090).
 - The nchan module creates `/var/lib/nginx/body` at startup regardless of config; that folder must exist and be writable (the container image does this).
@@ -44,6 +44,12 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 - Sequence numbers are global across pads, not contiguous per pad. `syncedSeq` therefore only advances from load responses, never from live messages.
 - Checkpoints (full Yjs state plus plain text) are created by a browser after idle time. Storing one deletes the updates it covers and thins old checkpoints (`Thinning`). That is why `?after=` also returns the checkpoint when it covers updates the client has not seen.
 - Cursors use the Yjs awareness protocol over the same channel and are never stored.
+
+**nchan (`app/src/Nchan.php`):**
+
+- `subscribe($channel)` answers with an `X-Accel-Redirect` to the internal `/_nchan_sub/` location and exits. Nothing may be output before it, and the auth check must come first.
+- `publish($channel, $data)` POSTs JSON to `http://127.0.0.1:8090/pub` with the `NCHAN_KEY` env var as `X-Pub-Key`. `lastStatus()`: 201 delivered, 202 stored but nobody listening, 403 wrong key, 400 bad channel name, 0 no connection.
+- Channel names are `[A-Za-z0-9_-]{1,200}` and nchan prefixes them with the domain. nchan keeps the last 20 messages per channel for 5 minutes and loses them on restart, so it only delivers; SQLite is the source of truth (store first, then publish).
 
 **Auth (`Auth`):** no sessions. The login cookie is `role.key_id.issued_at.mac`, with the HMAC keyed by `server_secret` and bound to the password hash used to log in. Removing that hash from `config.json` invalidates the cookie. The CSRF token is derived from the cookie MAC. The access level (`public`, `public-read`, `private`) applies to the whole server.
 

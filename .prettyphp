@@ -5,7 +5,6 @@
         "tests/php",
         "rector.php"
     ],
-    "exclude": "/\\/app\\/src\\/Nchan\\.php$/",
     "includeIfPhp": true,
     "psr12": true
 }

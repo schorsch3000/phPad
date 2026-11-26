@@ -2,7 +2,7 @@
 
 Status: brainstorming. Everything here is the current direction and can still change. Items marked **Open** are not decided yet.
 
-phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small teams or personal use. It is built with plain PHP, SQLite, nginx + nchan (via `nchan-setup/Nchan.php`) and a small web UI.
+phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small teams or personal use. It is built with plain PHP, SQLite, nginx + nchan (via `app/src/Nchan.php`) and a small web UI.
 
 ## Pads
 

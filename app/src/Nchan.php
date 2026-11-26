@@ -14,11 +14,11 @@ declare(strict_types=1);
  */
 final class Nchan
 {
-    private const PUB_URL = 'http://127.0.0.1:8090/pub';
-    private const SUB_PATH = '/_nchan_sub/';
-    private const CHANNEL_PATTERN = '/^[A-Za-z0-9_-]{1,200}$/';
+    private const string PUB_URL = 'http://127.0.0.1:8090/pub';
+    private const string SUB_PATH = '/_nchan_sub/';
+    private const string CHANNEL_PATTERN = '/^[A-Za-z0-9_-]{1,200}$/';
 
-    private string $key;
+    private readonly string $key;
     private ?CurlHandle $curl = null;
     private int $lastStatus = 0;
 
@@ -60,18 +60,18 @@ final class Nchan
         $this->curl ??= curl_init();
         curl_reset($this->curl);
         curl_setopt_array($this->curl, [
-            CURLOPT_URL            => self::PUB_URL . '?chan=' . $channel,
-            CURLOPT_POST           => true,
-            CURLOPT_HTTPHEADER     => ['X-Pub-Key: ' . $this->key, 'Content-Type: application/json'],
-            CURLOPT_POSTFIELDS     => json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            CURLOPT_URL => self::PUB_URL . '?chan=' . $channel,
+            CURLOPT_POST => true,
+            CURLOPT_HTTPHEADER => ['X-Pub-Key: ' . $this->key, 'Content-Type: application/json'],
+            CURLOPT_POSTFIELDS => json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 1,
-            CURLOPT_TIMEOUT        => 2,
+            CURLOPT_TIMEOUT => 2,
         ]);
 
         $this->lastStatus = curl_exec($this->curl) === false
             ? 0
-            : (int) curl_getinfo($this->curl, CURLINFO_RESPONSE_CODE);
+            : curl_getinfo($this->curl, CURLINFO_RESPONSE_CODE);
 
         return $this->lastStatus >= 200 && $this->lastStatus < 300;
     }

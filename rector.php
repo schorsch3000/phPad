@@ -13,8 +13,6 @@ return RectorConfig::configure()
         __DIR__ . '/tests/php',
     ])
     ->withFileExtensions(['php'])
-    // verbatim copy of nchan-setup/Nchan.php, kept identical to the reference kit
-    ->withSkip([__DIR__ . '/app/src/Nchan.php'])
     ->withPhpSets()
     ->withPreparedSets(
         deadCode: true,

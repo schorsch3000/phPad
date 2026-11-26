@@ -11,13 +11,9 @@ vendor/
 tools/
 # PHP is formatted by pretty-php
 *.php
-# reference kit, kept as received
-nchan-setup/
 # not ours
 .idea/
 .az/
 # written by composer and npm themselves
 composer.json
 package.json
-# the original brief, kept as written
-idea.md

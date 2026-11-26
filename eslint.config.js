@@ -11,7 +11,6 @@ export default [
             'dev/run/',
             'test-results/',
             'playwright-report/',
-            'nchan-setup/',
             '.az/',
         ],
     },
