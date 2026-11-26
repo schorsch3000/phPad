@@ -1,0 +1,260 @@
+# phPad design
+
+Status: brainstorming. Everything here is the current direction and can still change. Items marked **Open** are not decided yet.
+
+phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small teams or personal use. It is built with plain PHP, SQLite, nginx + nchan (via `nchan-setup/Nchan.php`) and a small web UI.
+
+## Pads
+
+- The pad ID is a long random string, and the URL is `/p/<id>`. Because IDs cannot be guessed, the link is the only way to find a pad.
+- The first H1 in the pad is its title. The browser derives it live from the text; the server stores it from each checkpoint (for the admin list).
+- There is no public list of pads. The browser keeps a "recently opened" list (id, title, last opened) in `localStorage`. This list is per browser and is not synced across devices.
+- Admins can list all pads and delete them. Deleting a pad also deletes its history and its uploaded images, and it tells connected clients that the pad is gone.
+
+## Access and auth
+
+- There is one access level for the whole installation, set in the config:
+  1. fully public
+  2. anyone can read, writing needs a login
+  3. fully private, reading also needs a login
+- There are two roles, `user` and `admin`. Each role has its own list of valid passwords. Admins can do everything users can.
+- Several passwords per role are valid at the same time, which allows rolling password changes.
+- Uploading images always needs a login, whatever the access level.
+- Each person enters a display name, which is stored in `localStorage`. Names are not verified.
+
+### Login cookie
+
+- Logins use a long-lived cookie (for example one year). The cookie is not a PHP session.
+- Cookie payload: `role`, `key_id`, `issued_at`, `mac`.
+  - `key_id` is a short fingerprint of the password hash that was used to log in.
+  - `mac = HMAC-SHA256(server_secret, role | key_id | issued_at | password_hash)`
+- On each request, look up the password hash by `key_id` in the current config and verify the MAC.
+- Removing a password from the config invalidates every cookie created with it. Rotating `server_secret` logs out everyone.
+- This needs no database lookup and no stored sessions.
+- Cookie flags: `Secure`, `HttpOnly`, `SameSite=Lax`.
+- CSRF token: derived from the cookie, `HMAC(server_secret, "csrf" | mac)`. It is sent in the `X-CSRF-Token` header and checked with `hash_equals`. No PHP session is needed for it either.
+
+## Collaboration
+
+- Merging happens in the browser with a CRDT: Yjs, plus CodeMirror 6 and `y-codemirror.next`, which also gives named, colored remote cursors.
+- PHP never interprets the document. It stores the Yjs update bytes in SQLite and relays them through nchan on a per-pad channel.
+- Edits are batched every ~50–150 ms and sent as one POST.
+- Cursor and presence data is publish-only. It is never stored, and it carries a timestamp so stale data replayed after a reconnect is ignored.
+- Loading a pad: open the `EventSource` first, then load the latest checkpoint plus all newer updates.
+
+## History
+
+- A browser creates a checkpoint (plain text plus Yjs state) after about 1–2 minutes without typing, or every N minutes while people keep typing.
+- Raw updates older than the newest checkpoint are deleted (compaction).
+- Thinning of old checkpoints:
+  - keep all checkpoints from the last 7 days
+  - keep one per day for the last month
+  - keep one per week for the last year
+  - keep one per month after that
+- Restore: the browser applies "current text to old text" as a normal edit, so everyone connected sees it live. The restore also creates a new checkpoint, so it can be undone.
+
+## Image uploads
+
+- Config: `uploads: "off" | "on" | "expire"`, plus `upload_ttl` for `expire`.
+- Allowed types are PNG, JPEG, GIF and WebP. SVG is not allowed.
+- Every image is re-encoded with GD. This strips EXIF data (including location) and blocks polyglot files.
+- There is a size limit.
+- Files are stored outside the webroot with random names. PHP serves them after the same access check as pads.
+- Expired files are removed by a cron job or by occasional cleanup during normal requests.
+- The preview shows a placeholder for missing images.
+- Images from other `https:` sites are allowed in pads (as in HedgeDoc). The Content-Security-Policy otherwise allows only the app's own origin.
+
+## Views and presentations
+
+- Normal mode has three views: editor only, editor + preview, preview only.
+- UI style: modern but simple, not fancy. Clean typography, plenty of whitespace, few colors, no heavy animations or UI framework.
+- Dark mode follows the system setting (`prefers-color-scheme`). There is no manual toggle. All colors are CSS variables with a light and a dark set. The presentation stage is always dark; the slide itself follows the theme.
+- The approved look is the mockup at https://claude.ai/artifact/FdMCEN7t1CLf8itxJbktxW (main screen, presentation viewer, join dialog).
+- Admin functions (list all pads, delete) are extra controls in the normal UI, shown only to admins. There is no separate admin page. The "Admin" menu works with the keyboard (arrow keys, Home/End, Escape). The pad list has a refresh button.
+- Your own avatar in the toolbar is a button for changing your display name.
+- Closing a tab with edits that have not reached the server yet asks for confirmation (`beforeunload`).
+- On `pagehide` a tab removes its cursor at once, with a `fetch(..., {keepalive: true})`, which unlike `sendBeacon` can carry the CSRF header. Otherwise other people would see it for up to 30 s. A reload is harmless here: the tab simply rejoins.
+- Slides are separated by `---`.
+- Starting a presentation creates a presentation ID. The link contains the pad ID and the presentation ID. Everyone who opens that link follows the presenter's current slide.
+- The presenter gets a control token, stored in their browser. Viewers only follow.
+- Slide changes are published over nchan. The current slide is also stored in SQLite, so late joiners start on the right slide.
+- Viewers have a "follow presenter" checkbox, checked by default. When a viewer changes slides on their own, it unchecks itself. Checking it again jumps back to the presenter's slide.
+- A presentation ends when the presenter clicks "end", or when the presenter's browser is gone:
+  - The presenter's page sends a heartbeat every ~10 s.
+  - If there is no heartbeat for ~30 s, the presentation ends. This grace period means a quick reload by the presenter does not end it.
+  - There is deliberately no `sendBeacon` on `pagehide`: that event also fires on a reload, which would end the presentation.
+- When a presentation ends, viewers see an "ended" notice with a link to the pad.
+
+## Folders and deployment
+
+phPad uses three sibling folders, with the same names in the repo and on the server:
+
+| Folder | Content | Deployment |
+|---|---|---|
+| **`htdocs/`** (the webroot) | `index.php` (a few lines that load the app) and the built frontend in `assets/` | replaced on deploy |
+| **`app/`** (outside the webroot) | PHP source, CLI scripts, SQL migrations | replaced on deploy |
+| **`app_data/`** (outside the webroot) | `config.json`, `phpad.sqlite`, `uploads/` | **never touched by deployment** |
+
+- With this layout no configuration is needed: the defaults are `../app` and `../app_data` relative to the webroot. `PHPAD_APP_DIR` and `PHPAD_DATA_DIR` in the PHP-FPM pool override them. The CLI scripts default to `app_data/` next to `app/`.
+- Everything that changes at runtime, or that is secret, lives in `app_data/`. The config is there too, so a deploy can never overwrite passwords.
+- The database schema is migrated automatically: on the first request after a deploy (guarded by a lock), or with `app/bin/migrate`. Migrations only ever add; they never drop data.
+- The deploy script (`dev/deploy`) rsyncs `app/` and then `htdocs/` (with `--delete`) into `DEPLOY_DIR` from `dev/deploy.env` (not committed). It only ever writes to `DEPLOY_DIR/htdocs` and `DEPLOY_DIR/app`.
+
+Repo layout:
+
+```
+htdocs/            webroot: index.php, assets/ (esbuild output, committed)
+app/
+  src/             PHP classes (App with the route table, Config, Auth, Db, PadStore, ..., Nchan.php)
+  bin/             CLI: init-config, hash-password, migrate, cleanup
+  migrations/      numbered .sql files
+  templates/       the HTML shell
+app_data/          local development data (gitignored)
+frontend/          JS source (CodeMirror 6, Yjs, markdown-it, DOMPurify), bundled into htdocs/assets/
+tests/php/         PHPUnit tests
+tests/e2e/         Playwright tests
+dev/               local nginx and php-fpm config templates, start/stop scripts
+```
+
+## Config
+
+`config.json` in the data folder:
+
+```json
+{
+  "access": "public-read",
+  "server_secret": "<random, 32+ bytes>",
+  "passwords": {
+    "user":  ["$2y$...", "$2y$..."],
+    "admin": ["$2y$..."]
+  },
+  "uploads": { "mode": "expire", "ttl_days": 30, "max_bytes": 5000000 },
+  "history": { "keep_all_days": 7, "daily_days": 30, "weekly_days": 365 }
+}
+```
+
+- `access` is one of `public`, `public-read` or `private`.
+- `rate_limits` (default `true`) switches the per-IP limits off; only the end-to-end tests do that, because all their requests come from one IP.
+- `bin/hash-password` prints a hash to paste into the file. The file is read on every request, so changes take effect at once without a restart.
+
+## Data model (SQLite)
+
+The database uses WAL mode and a `busy_timeout`, so parallel requests wait instead of failing.
+
+```sql
+pads          (id TEXT PRIMARY KEY, title TEXT, created_at INT, updated_at INT)
+updates       (seq INTEGER PRIMARY KEY AUTOINCREMENT, pad_id TEXT, data BLOB, created_at INT)
+              -- index (pad_id, seq)
+checkpoints   (id INTEGER PRIMARY KEY, pad_id TEXT, upto_seq INT, state BLOB, text TEXT,
+               kind TEXT,            -- 'auto' | 'restore'
+               created_at INT)
+uploads       (id TEXT PRIMARY KEY, pad_id TEXT, mime TEXT, bytes INT, created_at INT, expires_at INT NULL)
+presentations (id TEXT PRIMARY KEY, pad_id TEXT, control_hash TEXT, slide INT,
+               heartbeat_at INT, created_at INT, ended_at INT NULL)
+schema_version(version INT)
+```
+
+- A pad's current document is its newest checkpoint `state` plus every `updates` row with `seq > upto_seq`.
+- Deleting a pad removes the rows in all tables and the image files.
+
+## Rate limits and APCu
+
+APCu is optional. When the extension is installed and enabled for PHP-FPM, rate-limit counters live in APCu. Otherwise they live in the SQLite table `counters`, so the limits work either way. All limits are per client IP, with fixed time windows:
+
+| What | Limit |
+|---|---|
+| login attempts | 10 per 15 min |
+| new pads | 60 per hour |
+| updates from anonymous users (only possible with access `public`) | 600 per minute |
+| cursor/presence messages | 600 per minute |
+| image uploads | 60 per hour |
+
+Too many requests are answered with `429`. Housekeeping deletes expired counters.
+
+## Endpoints
+
+All `POST`s and `DELETE`s from logged-in users need the `X-CSRF-Token` header, except login and the presentation control calls, where the control token in the body is the secret. Anonymous requests carry no token: there is no login to abuse. "write" means the request needs write access under the current access level.
+
+Pages (they all serve the same app shell):
+
+- `GET /` — start page with a "new pad" button and the recent list from `localStorage`.
+- `GET /p/{id}` — a pad.
+- `GET /p/{id}/present/{pid}` — following a presentation.
+
+Auth:
+
+- `POST /api/login {password}` — sets the cookie and returns the role.
+- `POST /api/logout`
+- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token and the upload mode.
+
+Pads:
+
+- `POST /api/pads` (write) — creates a pad and returns its id.
+- `GET /api/pads/{id}` (read) — returns the title, the newest checkpoint state and the updates after it, base64-encoded.
+- `POST /api/pads/{id}/updates` (write) — body: one batched Yjs update. Stores it, then publishes `{type:"update", seq, data}`.
+- `POST /api/pads/{id}/awareness` (read) — cursor and presence. Published only, never stored. Rate-limited.
+- `POST /api/pads/{id}/checkpoints` (write) — body: state, text, `upto_seq`. Stores the checkpoint, deletes the updates it covers, thins old checkpoints, and updates the title from the first H1.
+- `GET /api/pads/{id}/checkpoints` (read) — the history list.
+- `GET /api/pads/{id}/checkpoints/{cid}` (read) — one old version as text, for preview and restore.
+
+Live events (nchan subscribe, after the access check):
+
+- `GET /events/pad/{id}` — channel `pad_{id}`.
+- `GET /events/presentation/{pid}` — channel `pres_{pid}`.
+
+Images:
+
+- `POST /api/pads/{id}/uploads` (login required, `uploads` not `off`) — multipart. Re-encodes the image and returns its `/img/{uid}` URL.
+- `GET /img/{uid}` (read) — streams the file with a long cache header.
+
+Presentations:
+
+- `POST /api/pads/{id}/presentations` (read) — returns `{pid, control_token}`.
+- `POST /api/presentations/{pid}/slide {token, slide}` — the presenter changes slides. Stored and published.
+- `POST /api/presentations/{pid}/heartbeat {token}` — every ~10 s, published as well.
+- `POST /api/presentations/{pid}/end {token}` — the end button.
+- `GET /api/presentations/{pid}` — the current slide and whether it has ended.
+  - Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.
+
+Admin:
+
+- `GET /api/admin/pads` — all pads with title, size and last change.
+- `DELETE /api/pads/{id}` (admin) — deletes the pad and publishes `{type:"deleted"}`.
+
+Housekeeping:
+
+- `bin/cleanup` (cron), plus a cleanup on about 1 % of requests: removes expired images, thins checkpoints, and cleans up ended presentations.
+
+**Message size:** a large paste can produce a Yjs update that is too big for an nchan message. Above a limit (for example 64 KB), the server publishes only `{type:"update-ref", seq}`, and clients fetch it from `GET /api/pads/{id}?after={seq}`.
+
+## Development and testing
+
+- **PHP:** PHPUnit and PHPStan as Composer *dev* dependencies. There are still no runtime dependencies, and `vendor/` is never deployed.
+- **Frontend:** npm + esbuild. `npm run build` writes to `htdocs/assets/`, and CI fails if the committed build differs from a fresh one.
+  - Every built file name carries a content hash, so nginx serves `/assets/` with a one-year `immutable` cache. `assets/manifest.json` names the current entry script and stylesheet for the PHP page shell.
+  - The start page loads about 10 KB of JavaScript. The editor and presentation views are separate chunks; the start page preloads the editor chunk when the browser is idle.
+  - A tab still running an older build may request a chunk that a deploy removed. It then reloads once to get the current build.
+- **Local end-to-end setup**, all as a normal user, with no root needed once the packages are installed:
+  - `dev/up` writes nginx and php-fpm configs from templates into `dev/run/`. It starts nginx on `127.0.0.1:8080` plus the nchan publish server on `127.0.0.1:8090`, and php-fpm on a unix socket, and it creates `app_data/` with a test `config.json`. `dev/down` stops everything.
+  - `dev/nginx/` holds verbatim copies of the production nchan configs, and the local setup includes them unchanged:
+    - `nchan.conf` (http level): the publish server on `127.0.0.1:8090`. It maps the `X-Pub-Key` header through `/etc/nginx/nchan-keys.conf` to a domain, and the channel id becomes `<domain>_<chan>`. It keeps 20 messages per channel for 5 min.
+    - `nchan-sub.conf` (vhost level): the internal `/_nchan_sub/<chan>` location, with channel id `<server_name>_<chan>` and an EventSource ping every 30 s.
+    - Consequence: the domain in the key file must equal the vhost's first `server_name`. Locally that means `server_name localhost`, with a key file mapping the dev key to `localhost`. The `include` path of the key file is rewritten to `dev/run/` by `dev/up`; that is the only change.
+- **Playwright e2e tests** (Chromium, several browser contexts in one test):
+  - two people edit the same pad and see each other's text and named cursors
+  - an edit survives a reload and an nchan restart (catch-up from SQLite)
+  - login, logout, and a removed password invalidating the cookie
+  - the three access levels
+  - a presenter changes slides, a viewer follows, the checkbox unchecks on its own navigation, and the presentation ends when the presenter closes the tab
+  - history restore
+  - image upload in all three upload modes
+  - admin list and delete
+- **CI (GitHub Actions)** on `schorsch3000/phpad` (the repo does not exist yet; the current remote is `ssh://soft/phPad`), one workflow:
+  - `php`: `php -l`, PHPStan, PHPUnit (PHP 8.4)
+  - `frontend`: `npm ci`, `npm run build`, check that the committed build is unchanged
+  - `e2e`: `apt install nginx libnginx-mod-nchan php8.4-fpm`, `dev/up`, `npx playwright install --with-deps chromium`, run the tests, and upload traces when they fail
+- Routing: the production vhost sends unknown paths to `/index.php` via `try_files`, so clean URLs like `/p/{id}` work. The local vhost does the same.
+
+## Open
+
+- Syncing the pad list across devices. Browsers have no web storage that syncs across devices.

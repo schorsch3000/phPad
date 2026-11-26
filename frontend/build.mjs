@@ -1,0 +1,53 @@
+// Bundles frontend/src into htdocs/assets/. The output is committed, so the server needs no Node.
+// Usage: node frontend/build.mjs [--watch]
+//
+// Every file name carries a content hash, so the files can be cached "forever" (see the nginx
+// /assets/ location in the README). htdocs/assets/manifest.json tells PHP the current names of
+// the entry script and stylesheet. The editor code is a separate chunk that the start page preloads.
+import * as esbuild from 'esbuild';
+import { rmSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
+
+const outdir = new URL('../htdocs/assets/', import.meta.url).pathname;
+
+const manifest = {
+    name: 'manifest',
+    setup(build) {
+        build.onStart(() => rmSync(outdir, { recursive: true, force: true }));
+        build.onEnd((result) => {
+            if (result.errors.length) return;
+            const files = {};
+            for (const [file, meta] of Object.entries(result.metafile.outputs)) {
+                if (meta.entryPoint === 'frontend/src/main.js') {
+                    files.js = basename(file);
+                    if (meta.cssBundle) files.css = basename(meta.cssBundle);
+                }
+            }
+            writeFileSync(`${outdir}/manifest.json`, JSON.stringify(files, null, 2) + '\n');
+        });
+    },
+};
+
+const options = {
+    entryPoints: ['frontend/src/main.js'],
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    target: ['es2022'],
+    outdir,
+    entryNames: 'app-[hash]',
+    chunkNames: 'chunks/[name]-[hash]',
+    assetNames: 'fonts/[name]-[hash]',
+    loader: { '.woff2': 'file' },
+    metafile: true,
+    minify: true,
+    legalComments: 'none',
+    logLevel: 'info',
+    plugins: [manifest],
+};
+
+if (process.argv.includes('--watch')) {
+    await (await esbuild.context({ ...options, minify: false, sourcemap: 'inline' })).watch();
+} else {
+    await esbuild.build(options);
+}

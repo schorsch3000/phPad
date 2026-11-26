@@ -1,0 +1,94 @@
+import { createPad, editorText, expect, login, newUser, resetConfig, test, typeInEditor, writeConfig } from './helpers.js';
+
+test.beforeEach(resetConfig);
+
+test('two people edit the same pad and see each other live, with named cursors', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+
+    const path = await createPad(alice.page);
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toBeVisible();
+
+    await typeInEditor(alice.page, '# Meeting notes\n\nfrom Alice');
+    await expect(editorText(bob.page)).toContainText('from Alice');
+    await expect(bob.page.locator('.preview-pane h1')).toHaveText('Meeting notes');
+    await expect(bob.page.locator('.pad-title')).toHaveText('Meeting notes');
+
+    await typeInEditor(bob.page, '\nand Bob');
+    await expect(editorText(alice.page)).toContainText('and Bob');
+
+    // Alice sees Bob's cursor with his name
+    await expect(alice.page.locator('.cm-ySelectionInfo', { hasText: 'Bob' })).toBeAttached();
+    await expect(alice.page.locator('.pad-foot')).toContainText('2 online');
+
+    // a reload loads everything from the server
+    await bob.page.reload();
+    await expect(editorText(bob.page)).toContainText('from Alice');
+    await expect(editorText(bob.page)).toContainText('and Bob');
+
+    // the start page remembers the pad
+    await bob.page.goto('/');
+    await expect(bob.page.locator('.recent')).toContainText('Meeting notes');
+});
+
+test('a history version can be restored, and everyone sees the restore', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await bob.page.goto(path);
+
+    await typeInEditor(alice.page, '# Version one');
+    await expect(editorText(bob.page)).toContainText('Version one');
+    await alice.page.evaluate(() => window.phpadSync.checkpoint('auto'));
+
+    await alice.page.keyboard.press('ControlOrMeta+a');
+    await alice.page.keyboard.type('# Version two');
+    await expect(editorText(bob.page)).toContainText('Version two');
+
+    await alice.page.getByRole('button', { name: 'History' }).click();
+    await alice.page.locator('.history-item', { hasText: 'Version one' }).click();
+    await expect(alice.page.locator('.history-preview h1')).toHaveText('Version one');
+    await alice.page.getByRole('button', { name: 'Restore this version' }).click();
+
+    await expect(editorText(bob.page)).toContainText('Version one');
+    await expect(editorText(bob.page)).not.toContainText('Version two');
+    await expect(alice.page.locator('.history-item', { hasText: 'Restored' })).toBeVisible();
+});
+
+test('images can be uploaded and appear in the preview', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    await editorText(alice.page).click();
+
+    // 1x1 red PNG
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+    await alice.page.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
+
+    await expect(editorText(alice.page)).toContainText('![dot](/img/');
+    const img = alice.page.locator('.preview-pane img');
+    await expect(img).toBeVisible();
+    expect(await img.evaluate((el) => el.naturalWidth)).toBe(1);
+});
+
+test('uploads can be switched off', async ({ browser }) => {
+    writeConfig({ uploads: { mode: 'off' } });
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    const path = await createPad(alice.page);
+    await expect(alice.page.getByRole('button', { name: 'Upload image' })).toHaveCount(0);
+
+    const status = await alice.page.evaluate(async (p) => {
+        const me = await (await fetch('/api/me')).json();
+        const form = new FormData();
+        form.append('image', new Blob(['x'], { type: 'image/png' }), 'x.png');
+        const res = await fetch(`/api${p.replace('/p/', '/pads/')}/uploads`, { method: 'POST', body: form, headers: { 'X-CSRF-Token': me.csrf } });
+        return res.status;
+    }, path);
+    expect(status).toBe(403);
+});

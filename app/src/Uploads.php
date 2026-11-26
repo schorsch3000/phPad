@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phpad;
+
+use PDO;
+
+/**
+ * Image uploads. Every image is decoded and re-encoded with GD: this strips metadata (EXIF, GPS)
+ * and makes sure the stored file is a plain image, not a file that only looks like one.
+ */
+final class Uploads
+{
+    private const MAX_PIXELS = 40_000_000;
+
+    /** image type => [mime, extension] */
+    private const TYPES = [
+        IMAGETYPE_PNG  => ['image/png', 'png'],
+        IMAGETYPE_JPEG => ['image/jpeg', 'jpg'],
+        IMAGETYPE_GIF  => ['image/gif', 'gif'],
+        IMAGETYPE_WEBP => ['image/webp', 'webp'],
+    ];
+
+    public function __construct(private readonly PDO $db, private readonly string $dir)
+    {
+    }
+
+    /** Stores the uploaded file for a pad and returns its id. */
+    public function store(string $padId, string $tmpFile, Config $config, int $now): string
+    {
+        if (filesize($tmpFile) > $config->uploadMaxBytes) {
+            throw new HttpError(413, 'Image larger than ' . $config->uploadMaxBytes . ' bytes');
+        }
+        $info = @getimagesize($tmpFile);
+        if ($info === false || !isset(self::TYPES[$info[2]])) {
+            throw new HttpError(415, 'Only PNG, JPEG, GIF and WebP images are allowed');
+        }
+        if ($info[0] * $info[1] > self::MAX_PIXELS) {
+            throw new HttpError(413, 'Image has too many pixels');
+        }
+
+        $image = @imagecreatefromstring((string) file_get_contents($tmpFile));
+        if ($image === false) {
+            throw new HttpError(415, 'Image could not be decoded');
+        }
+        [$mime, $ext] = self::TYPES[$info[2]];
+
+        if (!is_dir($this->dir) && !mkdir($this->dir, 0700, true) && !is_dir($this->dir)) {
+            throw new \RuntimeException("Cannot create upload directory {$this->dir}");
+        }
+        $id = Http::randomId(16);
+        $path = "{$this->dir}/$id.$ext";
+
+        imagesavealpha($image, true);
+        $ok = match ($ext) {
+            'png'  => imagepng($image, $path, 9),
+            'jpg'  => imagejpeg($image, $path, 85),
+            'gif'  => imagegif($image, $path),
+            'webp' => imagewebp($image, $path, 85),
+        };
+        if (!$ok) {
+            throw new \RuntimeException('Could not write image');
+        }
+
+        $expires = $config->uploadMode === Config::UPLOADS_EXPIRE ? $now + $config->uploadTtlDays * 86400 : null;
+        $this->db->prepare('INSERT INTO uploads (id, pad_id, mime, bytes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $padId, $mime, (int) filesize($path), $now, $expires]);
+        return $id;
+    }
+
+    /** @return array{pad_id: string, mime: string, path: string}|null */
+    public function find(string $id, int $now): ?array
+    {
+        if (!preg_match(PadStore::ID_PATTERN, $id)) {
+            return null;
+        }
+        $stmt = $this->db->prepare('SELECT pad_id, mime, expires_at FROM uploads WHERE id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        if ($row === false || ($row['expires_at'] !== null && (int) $row['expires_at'] < $now)) {
+            return null;
+        }
+        $ext = array_column(self::TYPES, 1, 0)[$row['mime']];
+        return ['pad_id' => $row['pad_id'], 'mime' => $row['mime'], 'path' => "{$this->dir}/$id.$ext"];
+    }
+
+    /** @param list<string> $ids */
+    public function removeFiles(array $ids): void
+    {
+        foreach ($ids as $id) {
+            foreach (self::TYPES as [, $ext]) {
+                @unlink("{$this->dir}/$id.$ext");
+            }
+        }
+    }
+
+    public function purgeExpired(int $now): void
+    {
+        $stmt = $this->db->prepare('SELECT id FROM uploads WHERE expires_at IS NOT NULL AND expires_at < ?');
+        $stmt->execute([$now]);
+        $ids = array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+        $delete = $this->db->prepare('DELETE FROM uploads WHERE id = ?');
+        foreach ($ids as $id) {
+            $delete->execute([$id]);
+        }
+        $this->removeFiles($ids);
+    }
+}

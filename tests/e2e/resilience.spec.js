@@ -1,0 +1,69 @@
+import { createPad, editorText, expect, login, newUser, resetConfig, startNginx, stopNginx, test, typeInEditor } from './helpers.js';
+
+test.beforeEach(resetConfig);
+test.afterEach(() => startNginx()); // in case a test failed while nginx was down
+
+test('an nginx restart loses nothing: edits made while it was down arrive afterwards', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await bob.page.goto(path);
+    await typeInEditor(alice.page, 'before restart');
+    await expect(editorText(bob.page)).toContainText('before restart');
+
+    await stopNginx();
+    await typeInEditor(alice.page, ' / while down');
+    await expect(alice.page.locator('.status')).toContainText('Offline');
+
+    // closing the tab now would lose the edit: the browser asks first
+    const asked = new Promise((resolve) => alice.page.once('dialog', (d) => { resolve(d.type()); d.dismiss(); }));
+    await alice.page.close({ runBeforeUnload: true });
+    expect(await asked).toBe('beforeunload');
+
+    startNginx();
+    await expect(alice.page.locator('.status')).toContainText('Synced', { timeout: 30_000 });
+    await expect(editorText(bob.page)).toContainText('while down', { timeout: 30_000 });
+    await expect(bob.page.locator('.status')).toContainText('Synced');
+});
+
+test('a change too large for one nchan message still reaches everyone', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toBeVisible();
+
+    // ~100 KB in one edit: more than the server sends inline, so it publishes only a reference
+    await alice.page.evaluate(() => {
+        const lines = Array.from({ length: 2000 }, (_, i) => `line ${i} ${'x'.repeat(40)}`);
+        window.phpadSync.text.insert(0, `# Big paste\n${lines.join('\n')}\nEND OF PASTE\n`);
+    });
+    await expect.poll(() => bob.page.evaluate(() => window.phpadSync.text.toString().includes('END OF PASTE'))).toBe(true);
+    await expect(bob.page.locator('.preview-pane h1')).toHaveText('Big paste');
+});
+
+test('leaving a pad removes the cursor at once; names can be changed', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await typeInEditor(alice.page, 'hello');
+    await bob.page.goto(path);
+    await editorText(bob.page).click();
+    await expect(alice.page.locator('.pad-foot')).toContainText('2 online');
+
+    await bob.page.getByRole('button', { name: /Your name: Bob/ }).click();
+    await bob.page.getByRole('dialog').getByLabel('Your name').fill('Robert');
+    await bob.page.getByRole('button', { name: 'Save' }).click();
+    await expect(alice.page.locator('.avatar[title="Robert"]')).toBeVisible();
+
+    await bob.context.close();
+    // well under the 30 s awareness timeout
+    await expect(alice.page.locator('.pad-foot')).toContainText('1 online', { timeout: 5_000 });
+});

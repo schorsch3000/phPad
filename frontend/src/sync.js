@@ -1,0 +1,266 @@
+// Keeps a Yjs document in sync with the server.
+//
+// Browser -> server: batched Yjs updates and awareness (cursor) messages as POSTs.
+// Server -> browser: nchan EventSource on /events/pad/<id>.
+// The server stores updates in SQLite and never interprets them; Yjs merges in the browser,
+// so duplicates and out-of-order delivery (nchan replays on reconnect) are harmless.
+
+import * as Y from 'yjs';
+import * as awarenessProtocol from 'y-protocols/awareness';
+import { api, clientId, fromBase64, toBase64 } from './api.js';
+
+const REMOTE = 'remote';
+const SEND_DELAY = 100;          // ms to collect keystrokes into one POST
+const AWARENESS_DELAY = 100;
+const CHECKPOINT_IDLE = 60_000;  // checkpoint after this much quiet time following local edits
+const CHECKPOINT_MAX = 300_000;  // ... or at the latest this long after the first unsaved edit
+
+export class PadSync extends EventTarget {
+    /**
+     * @param {string} padId
+     * @param {{canWrite: boolean}} options
+     */
+    constructor(padId, { canWrite }) {
+        super();
+        this.padId = padId;
+        this.canWrite = canWrite;
+        this.doc = new Y.Doc();
+        this.text = this.doc.getText('md');
+        this.awareness = new awarenessProtocol.Awareness(this.doc);
+        this.title = ''; // set by the pad view from the text; the server's copy can lag behind
+        this.status = 'connecting'; // connecting | synced | sending | offline | deleted
+        this.lastCheckpointAt = null;
+
+        /** Highest sequence number up to which this tab has every update of the pad. */
+        this.syncedSeq = null;
+        this.loaded = false;
+        this.liveQueue = [];
+
+        this.pending = [];
+        this.sendTimer = null;
+        this.sending = false;
+        this.retryDelay = 1000;
+
+        this.dirtySince = null;
+        this.checkpointTimer = null;
+
+        this.doc.on('update', (update, origin) => {
+            if (origin === REMOTE || !this.canWrite) return;
+            this.pending.push(update);
+            this.dirtySince ??= Date.now();
+            this.scheduleSend();
+            this.scheduleCheckpoint();
+        });
+
+        this.awarenessTimer = null;
+        this.awareness.on('update', ({ added, updated, removed }, origin) => {
+            if (origin !== 'local') return;
+            if (added.length + updated.length + removed.length === 0) return;
+            clearTimeout(this.awarenessTimer);
+            this.awarenessTimer = setTimeout(() => this.sendAwareness(), AWARENESS_DELAY);
+        });
+        this.awareness.on('change', () => this.emit('presence'));
+    }
+
+    emit(type) {
+        this.dispatchEvent(new Event(type));
+    }
+
+    setStatus(status) {
+        if (this.status === 'deleted') return;
+        this.status = status;
+        this.emit('status');
+    }
+
+    connect() {
+        // Connect first, then load: live messages that arrive meanwhile are queued and applied after the load.
+        this.events = new EventSource(`/events/pad/${this.padId}`);
+        this.events.onopen = () => this.catchUp();
+        this.events.onmessage = (e) => {
+            const msg = JSON.parse(e.data);
+            if (this.loaded) this.handle(msg);
+            else this.liveQueue.push(msg);
+        };
+        this.events.onerror = () => {
+            if (this.events.readyState !== EventSource.OPEN) this.setStatus('offline');
+        };
+        window.addEventListener('online', () => this.catchUp());
+    }
+
+    disconnect() {
+        this.leave();
+        this.events?.close();
+        this.awareness.destroy();
+    }
+
+    /** Tells the others right away that this tab is gone, so its cursor disappears (instead of after 30 s). */
+    leave() {
+        if (this.status === 'deleted' || !this.awareness.getLocalState()) return;
+        clearTimeout(this.awarenessTimer);
+        this.awareness.setLocalState(null);
+        clearTimeout(this.awarenessTimer); // setLocalState scheduled a normal send; this one replaces it
+        const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
+        api(`/api/pads/${this.padId}/awareness`, { method: 'POST', json: { data: toBase64(update) }, keepalive: true }).catch(() => {});
+    }
+
+    /** True while local edits have not reached the server yet. */
+    hasUnsavedChanges() {
+        return this.pending.length > 0 || this.sending || this.sendTimer !== null;
+    }
+
+    /** Loads everything newer than what this tab has (all of it on the first call). Runs on every (re)connect. */
+    async catchUp() {
+        try {
+            const after = this.syncedSeq === null ? '' : `?after=${this.syncedSeq}`;
+            const data = await api(`/api/pads/${this.padId}${after}`);
+            this.applyLoad(data);
+            const queued = this.liveQueue;
+            this.liveQueue = [];
+            this.loaded = true;
+            queued.forEach((msg) => this.handle(msg));
+            this.setStatus(this.pending.length ? 'sending' : 'synced');
+            if (after === '') {
+                this.emit('loaded');
+                this.sendAwareness(); // announce ourselves; others answer with theirs
+            }
+        } catch (err) {
+            if (err.status === 404) this.markDeleted();
+            else this.setStatus('offline');
+        }
+    }
+
+    applyLoad(data) {
+        let seq = this.syncedSeq ?? 0;
+        if (data.checkpoint) {
+            Y.applyUpdate(this.doc, fromBase64(data.checkpoint.state), REMOTE);
+            seq = Math.max(seq, data.checkpoint.upto_seq);
+        }
+        for (const u of data.updates) {
+            Y.applyUpdate(this.doc, fromBase64(u.data), REMOTE);
+            seq = Math.max(seq, u.seq);
+        }
+        this.syncedSeq = seq;
+    }
+
+    handle(msg) {
+        switch (msg.type) {
+            case 'update':
+                if (msg.client !== clientId) Y.applyUpdate(this.doc, fromBase64(msg.data), REMOTE);
+                break;
+            case 'update-ref': // too large for nchan, fetch it
+                if (msg.client !== clientId) this.catchUp();
+                break;
+            case 'awareness': {
+                if (msg.client === clientId) break;
+                const before = this.awareness.getStates().size;
+                awarenessProtocol.applyAwarenessUpdate(this.awareness, fromBase64(msg.data), REMOTE);
+                // someone new: tell them who we are, so they see our cursor without waiting for the renewal
+                if (this.awareness.getStates().size > before) this.sendAwareness();
+                break;
+            }
+            case 'checkpoint':
+                this.lastCheckpointAt = Date.now();
+                this.emit('checkpoint');
+                break;
+            case 'deleted':
+                this.markDeleted();
+                break;
+        }
+    }
+
+    markDeleted() {
+        this.setStatus('deleted');
+        this.events?.close();
+    }
+
+    scheduleSend() {
+        if (this.sendTimer || this.sending) return;
+        this.setStatus('sending');
+        this.sendTimer = setTimeout(() => {
+            this.sendTimer = null;
+            this.flush();
+        }, SEND_DELAY);
+    }
+
+    async flush() {
+        if (this.sending || this.pending.length === 0) return;
+        this.sending = true;
+        const batch = this.pending;
+        this.pending = [];
+        try {
+            await api(`/api/pads/${this.padId}/updates`, {
+                method: 'POST',
+                body: Y.mergeUpdates(batch),
+                headers: { 'Content-Type': 'application/octet-stream' },
+            });
+            this.retryDelay = 1000;
+            this.sending = false;
+            if (this.pending.length) this.scheduleSend();
+            else this.setStatus('synced');
+        } catch (err) {
+            this.pending = batch.concat(this.pending);
+            this.sending = false;
+            if (err.status === 404) return this.markDeleted();
+            this.setStatus('offline');
+            setTimeout(() => this.flush(), this.retryDelay);
+            this.retryDelay = Math.min(this.retryDelay * 2, 30_000);
+        }
+    }
+
+    async sendAwareness() {
+        if (this.status === 'deleted' || !this.awareness.getLocalState()) return;
+        const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
+        try {
+            await api(`/api/pads/${this.padId}/awareness`, { method: 'POST', json: { data: toBase64(update) } });
+        } catch {
+            // cursors are best effort; the next renewal (every 15 s) tries again
+        }
+    }
+
+    scheduleCheckpoint() {
+        clearTimeout(this.checkpointTimer);
+        const wait = Math.max(0, Math.min(CHECKPOINT_IDLE, this.dirtySince + CHECKPOINT_MAX - Date.now()));
+        this.checkpointTimer = setTimeout(() => this.checkpoint('auto'), wait);
+    }
+
+    /** Stores the whole document as a history checkpoint; the server then drops the updates it covers. */
+    async checkpoint(kind) {
+        if (!this.canWrite || this.status === 'deleted') return;
+        try {
+            await this.flushNow();
+            // make sure this tab has every update up to syncedSeq, so the checkpoint really covers them
+            this.applyLoad(await api(`/api/pads/${this.padId}?after=${this.syncedSeq ?? 0}`));
+            await api(`/api/pads/${this.padId}/checkpoints`, {
+                method: 'POST',
+                json: { upto_seq: this.syncedSeq ?? 0, state: toBase64(Y.encodeStateAsUpdate(this.doc)), text: this.text.toString(), kind },
+            });
+            this.dirtySince = null;
+        } catch (err) {
+            if (err.status !== 409) this.scheduleCheckpoint(); // 409: someone else saved a newer one, fine
+        }
+    }
+
+    async flushNow() {
+        clearTimeout(this.sendTimer);
+        this.sendTimer = null;
+        while (this.sending) await new Promise((r) => setTimeout(r, 20));
+        await this.flush();
+        if (this.pending.length) throw new Error('unsent changes');
+    }
+
+    /** Turns the current text into $text as one normal edit, so everyone connected sees it. */
+    restore(text) {
+        const current = this.text.toString();
+        let start = 0;
+        while (start < current.length && start < text.length && current[start] === text[start]) start++;
+        let end = 0;
+        while (end < current.length - start && end < text.length - start
+            && current[current.length - 1 - end] === text[text.length - 1 - end]) end++;
+        this.doc.transact(() => {
+            this.text.delete(start, current.length - start - end);
+            this.text.insert(start, text.slice(start, text.length - end));
+        });
+        this.dirtySince ??= Date.now();
+        return this.checkpoint('restore');
+    }
+}

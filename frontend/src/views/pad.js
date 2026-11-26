@@ -1,0 +1,271 @@
+// The pad screen: toolbar, editor and/or preview, status bar.
+
+import { api, loadMe } from '../api.js';
+import { h, icon, menuButton, timeAgo, toast } from '../dom.js';
+import { createEditor, insertAtCursor } from '../editor.js';
+import { getColor, getName, getView, rememberPad, setPresenterToken, setView } from '../local.js';
+import { navigate } from '../router.js';
+import { renderInto } from '../markdown.js';
+import { PadSync } from '../sync.js';
+import { adminPadsDialog, deletePad } from './admin.js';
+import { historyDrawer } from './history.js';
+import { joinDialog, nameDialog } from './join.js';
+
+const ACCESS_LABEL = {
+    public: 'Public, anyone can edit',
+    'public-read': 'Public read, login to edit',
+    private: 'Private',
+};
+
+/** Same rule as the server: the first level-1 heading. */
+function titleOf(text) {
+    const m = text.match(/^#[ \t]+(.+?)[ \t#]*$/m);
+    return m ? m[1].trim().slice(0, 200) : '';
+}
+
+export function padView(root, me, padId) {
+    let sync = null;
+    let editor = null;
+    let closeHistory = null;
+    const timers = [];
+    let disposed = false;
+
+    start();
+
+    async function start() {
+        if (!getName() || !me.can_read) {
+            me = await joinDialog(me);
+            if (disposed) return;
+        }
+        if (!me.can_read) return navigate('/', { replace: true });
+        build();
+    }
+
+    function build() {
+        const canWrite = me.can_write;
+        const canUpload = canWrite && me.uploads !== 'off';
+        sync = new PadSync(padId, { canWrite });
+        sync.awareness.setLocalStateField('user', { name: getName(), ...getColor() });
+
+        const titleEl = h('span', { class: 'pad-title' }, 'Untitled');
+        const editorPane = h('section', { class: 'pane editor-pane', 'aria-label': 'Editor' });
+        const previewPane = h('section', { class: 'pane preview-pane', 'aria-label': 'Preview' });
+        const preview = h('article', { class: 'markdown' });
+        previewPane.append(preview);
+        const avatars = h('div', { class: 'avatars' });
+        const statusEl = h('span', { class: 'status' });
+        const onlineEl = h('span', {});
+        const checkpointEl = h('span', { class: 'push' });
+        const fileInput = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', hidden: true, multiple: true });
+
+        // --- view switch
+        const views = ['editor', 'split', 'preview'];
+        const viewLabels = { editor: 'Editor', split: 'Split', preview: 'Preview' };
+        const viewButtons = views.map((v) => h('button', { class: 'seg-btn', 'data-view': v, onclick: () => applyView(v) }, viewLabels[v]));
+        const main = h('main', { class: 'pad-main' }, editorPane, previewPane);
+        function applyView(v) {
+            main.dataset.view = v;
+            viewButtons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+            setView(v);
+            if (v !== 'editor') renderPreview();
+        }
+
+        // --- admin menu
+        const adminMenu = me.role === 'admin' && menuButton('Admin ▾', [
+            { label: 'All pads', onSelect: () => adminPadsDialog() },
+            { label: 'Delete this pad', danger: true, onSelect: async () => { if (await deletePad(padId, sync.title)) navigate('/'); } },
+        ]);
+        if (adminMenu) timers.push(adminMenu.dispose);
+
+        const header = h('header', { class: 'pad-head' },
+            h('div', { class: 'head-left' },
+                h('a', { class: 'brand', href: '/', onclick: (e) => { e.preventDefault(); navigate('/'); } }, 'phPad'),
+                h('span', { class: 'sep', 'aria-hidden': 'true' }, '/'),
+                titleEl,
+            ),
+            h('div', { class: 'seg', role: 'group', 'aria-label': 'View' }, viewButtons),
+            h('div', { class: 'head-right' },
+                avatars,
+                canUpload && h('button', { class: 'icon-btn', 'aria-label': 'Upload image', title: 'Upload image', onclick: () => fileInput.click() }, icon('image')),
+                h('button', { class: 'icon-btn', 'aria-label': 'History', title: 'History', onclick: toggleHistory }, icon('history')),
+                h('button', { class: 'btn primary', onclick: startPresentation }, icon('present', 14), 'Present'),
+                adminMenu && adminMenu.element,
+                me.role === 'anon'
+                    ? me.access !== 'public' && h('button', { class: 'btn small', onclick: login }, 'Log in')
+                    : h('button', { class: 'btn small ghost', onclick: logout }, 'Log out'),
+            ),
+        );
+
+        const footer = h('footer', { class: 'pad-foot' },
+            statusEl, onlineEl,
+            h('span', {}, ACCESS_LABEL[me.access] + (canWrite ? '' : ' · read only')),
+            checkpointEl,
+        );
+
+        // --- preview
+        let previewTimer = null;
+        function renderPreview() {
+            clearTimeout(previewTimer);
+            previewTimer = null;
+            if (main.dataset.view !== 'editor') renderInto(preview, sync.text.toString());
+        }
+        sync.text.observe(() => {
+            if (!previewTimer) previewTimer = setTimeout(renderPreview, 150);
+            const title = titleOf(sync.text.toString());
+            if (title !== sync.title) {
+                sync.title = title;
+                renderTitle();
+            }
+        });
+
+        root.append(h('div', { class: 'pad' }, header, main, footer, fileInput));
+        applyView(getView());
+
+        // --- status
+        const STATUS = { connecting: 'Connecting…', synced: 'Synced', sending: 'Saving…', offline: 'Offline, retrying', deleted: 'Deleted' };
+        function renderStatus() {
+            statusEl.replaceChildren(h('span', { class: `dot ${sync.status}`, 'aria-hidden': 'true' }), STATUS[sync.status]);
+            if (sync.status === 'deleted') showDeleted();
+        }
+        function renderPresence() {
+            const states = [...sync.awareness.getStates().entries()].filter(([, s]) => s.user);
+            onlineEl.textContent = `${states.length} online`;
+            // own avatar first; it is a button to change the name
+            states.sort(([a], [b]) => (b === sync.doc.clientID) - (a === sync.doc.clientID));
+            avatars.replaceChildren(...states.slice(0, 6).map(([id, s]) => {
+                const initial = (s.user.name || '?').slice(0, 1).toUpperCase();
+                return id === sync.doc.clientID
+                    ? h('button', {
+                        class: 'avatar', style: `background:${s.user.color}`,
+                        title: `${s.user.name} (you), click to change your name`, 'aria-label': `Your name: ${s.user.name}. Change`,
+                        onclick: changeName,
+                    }, initial)
+                    : h('span', { class: 'avatar', style: `background:${s.user.color}`, title: s.user.name }, initial);
+            }));
+            avatars.setAttribute('aria-label', `${states.length} people online`);
+        }
+        function renderTitle() {
+            titleEl.textContent = sync.title || 'Untitled';
+            document.title = `${sync.title || 'Untitled'} · phPad`;
+            rememberPad(padId, sync.title);
+        }
+        function renderCheckpoint() {
+            checkpointEl.textContent = sync.lastCheckpointAt ? `Last saved version ${timeAgo(sync.lastCheckpointAt)}` : '';
+        }
+        sync.addEventListener('status', renderStatus);
+        sync.addEventListener('presence', renderPresence);
+        sync.addEventListener('checkpoint', renderCheckpoint);
+        timers.push(setInterval(renderCheckpoint, 30_000));
+
+        sync.addEventListener('loaded', () => {
+            editor = createEditor(editorPane, sync, { readOnly: !canWrite, onPaste: canUpload ? upload : undefined });
+            renderPreview();
+            sync.title = titleOf(sync.text.toString());
+            renderTitle();
+        }, { once: true });
+
+        renderStatus();
+        renderPresence();
+        sync.connect();
+        window.phpadSync = sync; // lets end-to-end tests save a history version without waiting
+
+        async function changeName() {
+            const name = await nameDialog();
+            if (name) sync.awareness.setLocalStateField('user', { name, ...getColor() });
+        }
+
+        // closing the tab: warn about unsent edits, and take our cursor away right now
+        function onBeforeUnload(e) {
+            if (sync.hasUnsavedChanges()) {
+                e.preventDefault();
+                e.returnValue = '';
+            }
+        }
+        function onPageHide() {
+            sync.leave();
+        }
+        function onPageShow(e) {
+            if (e.persisted) sync.awareness.setLocalStateField('user', { name: getName(), ...getColor() }); // back from bfcache
+        }
+        window.addEventListener('beforeunload', onBeforeUnload);
+        window.addEventListener('pagehide', onPageHide);
+        window.addEventListener('pageshow', onPageShow);
+        timers.push(() => {
+            window.removeEventListener('beforeunload', onBeforeUnload);
+            window.removeEventListener('pagehide', onPageHide);
+            window.removeEventListener('pageshow', onPageShow);
+        });
+
+        // --- uploads
+        fileInput.addEventListener('change', () => {
+            upload([...fileInput.files]);
+            fileInput.value = '';
+        });
+        async function upload(files) {
+            for (const file of files) {
+                const form = new FormData();
+                form.append('image', file);
+                try {
+                    const { url } = await api(`/api/pads/${padId}/uploads`, { method: 'POST', body: form });
+                    const alt = file.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '') || 'image';
+                    if (editor) insertAtCursor(editor, `![${alt}](${url})\n`);
+                } catch (err) {
+                    toast(`Upload failed: ${err.message}`);
+                }
+            }
+        }
+
+        function toggleHistory() {
+            if (closeHistory) {
+                closeHistory();
+                closeHistory = null;
+            } else {
+                const close = historyDrawer(sync, canWrite);
+                closeHistory = () => close();
+            }
+        }
+
+        async function startPresentation() {
+            try {
+                const { id, token } = await api(`/api/pads/${padId}/presentations`, { method: 'POST' });
+                setPresenterToken(id, token);
+                navigate(`/p/${padId}/present/${id}`);
+            } catch (err) {
+                toast(err.message);
+            }
+        }
+
+        async function login() {
+            await joinDialog(me, { askName: false, forcePassword: true });
+            me = await loadMe();
+            navigate(location.pathname, { replace: true });
+        }
+
+        async function logout() {
+            await api('/api/logout', { method: 'POST' });
+            navigate(location.pathname, { replace: true });
+        }
+
+
+        function showDeleted() {
+            if (root.querySelector('.deleted-overlay')) return;
+            root.append(h('div', { class: 'overlay deleted-overlay' },
+                h('div', { class: 'card' },
+                    h('h1', {}, 'This pad was deleted'),
+                    h('p', { class: 'muted' }, 'An admin deleted it, together with its history and images.'),
+                    h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '/' }, 'Go to start page')),
+                ),
+            ));
+        }
+    }
+
+    return () => {
+        disposed = true;
+        closeHistory?.();
+        for (const t of timers) typeof t === 'function' ? t() : clearInterval(t);
+        editor?.destroy();
+        sync?.disconnect();
+        document.title = 'phPad';
+        delete window.phpadSync;
+    };
+}

@@ -1,0 +1,12 @@
+/vendor/
+/node_modules/
+/app_data/
+/dev/run/
+/test-results/
+/playwright-report/
+/.phpunit.cache/
+/.idea/
+/.az/
+/dev/deploy.env
+/core.*
+/.envrc

@@ -1,0 +1,459 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phpad;
+
+use PDO;
+
+/**
+ * Front controller: every request that is not a static file ends up here (via try_files ... /index.php).
+ */
+final class App
+{
+    private const MAX_UPDATE_BYTES = 1_000_000;
+    private const MAX_CHECKPOINT_BYTES = 20_000_000;
+    private const MAX_AWARENESS_BYTES = 4_000;
+    /** Larger updates are not sent through nchan; clients fetch them instead. */
+    private const MAX_INLINE_UPDATE_B64 = 60_000;
+
+    private readonly string $role;
+
+    private function __construct(
+        private readonly Config $config,
+        private readonly Auth $auth,
+        private readonly PadStore $pads,
+        private readonly Presentations $presentations,
+        private readonly Uploads $uploads,
+        private readonly Publisher $publisher,
+        private readonly Counter $counter,
+        private readonly string $webRoot,
+        private readonly int $now,
+        private readonly ?string $cookie,
+    ) {
+        $this->role = $auth->role($cookie, $now);
+    }
+
+    public static function run(string $webRoot): never
+    {
+        $dataDir = getenv('PHPAD_DATA_DIR') ?: $webRoot . '/../app_data';
+        try {
+            $config = Config::load($dataDir . '/config.json');
+            $db = Db::open($dataDir . '/phpad.sqlite', PHPAD_APP_DIR . '/migrations');
+        } catch (\Throwable $e) {
+            error_log('phpad: ' . $e->getMessage());
+            http_response_code(500);
+            header('Content-Type: text/plain');
+            exit("phPad is not configured correctly. See the server error log.\n");
+        }
+
+        $now = time();
+        $uploads = new Uploads($db, $dataDir . '/uploads');
+        $presentations = new Presentations($db);
+        $counter = new Counter($db);
+        $app = new self(
+            $config,
+            new Auth($config),
+            new PadStore($db),
+            $presentations,
+            $uploads,
+            new NchanPublisher(),
+            $counter,
+            $webRoot,
+            $now,
+            isset($_COOKIE[Auth::COOKIE]) && is_string($_COOKIE[Auth::COOKIE]) ? $_COOKIE[Auth::COOKIE] : null,
+        );
+
+        // occasional housekeeping, after the response has been sent
+        if (random_int(1, 100) === 1) {
+            register_shutdown_function(static function () use ($db, $config, $uploads, $presentations, $counter, $now): void {
+                if (function_exists('fastcgi_finish_request')) {
+                    fastcgi_finish_request();
+                }
+                Housekeeping::run($db, $config, $uploads, $presentations, $counter, $now);
+            });
+        }
+
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+        try {
+            $app->dispatch($method, $path);
+        } catch (HttpError $e) {
+            Http::json(['error' => $e->getMessage()], $e->status);
+        }
+    }
+
+    private function dispatch(string $method, string $path): never
+    {
+        $id = '([A-Za-z0-9_-]{22})';
+        /** @var list<array{string, string, \Closure(list<string>): never}> $routes */
+        $routes = [
+            ['GET',    '#^/$#',                                fn(array $m) => $this->shell()],
+            ['GET',    "#^/p/$id$#",                           fn(array $m) => $this->shell()],
+            ['GET',    "#^/p/$id/present/$id$#",               fn(array $m) => $this->shell()],
+            ['GET',    '#^/api/me$#',                          fn(array $m) => $this->me()],
+            ['POST',   '#^/api/login$#',                       fn(array $m) => $this->login()],
+            ['POST',   '#^/api/logout$#',                      fn(array $m) => $this->logout()],
+            ['POST',   '#^/api/pads$#',                        fn(array $m) => $this->createPad()],
+            ['GET',    "#^/api/pads/$id$#",                    fn(array $m) => $this->loadPad($m[0])],
+            ['DELETE', "#^/api/pads/$id$#",                    fn(array $m) => $this->deletePad($m[0])],
+            ['POST',   "#^/api/pads/$id/updates$#",            fn(array $m) => $this->postUpdate($m[0])],
+            ['POST',   "#^/api/pads/$id/awareness$#",          fn(array $m) => $this->postAwareness($m[0])],
+            ['GET',    "#^/api/pads/$id/checkpoints$#",        fn(array $m) => $this->listCheckpoints($m[0])],
+            ['POST',   "#^/api/pads/$id/checkpoints$#",        fn(array $m) => $this->postCheckpoint($m[0])],
+            ['GET',    "#^/api/pads/$id/checkpoints/(\d+)$#",  fn(array $m) => $this->getCheckpoint($m[0], (int) $m[1])],
+            ['POST',   "#^/api/pads/$id/uploads$#",            fn(array $m) => $this->postUpload($m[0])],
+            ['GET',    "#^/img/$id$#",                         fn(array $m) => $this->getImage($m[0])],
+            ['POST',   "#^/api/pads/$id/presentations$#",      fn(array $m) => $this->startPresentation($m[0])],
+            ['GET',    "#^/api/presentations/$id$#",           fn(array $m) => $this->getPresentation($m[0])],
+            ['POST',   "#^/api/presentations/$id/slide$#",     fn(array $m) => $this->presentationSlide($m[0])],
+            ['POST',   "#^/api/presentations/$id/heartbeat$#", fn(array $m) => $this->presentationHeartbeat($m[0])],
+            ['POST',   "#^/api/presentations/$id/end$#",       fn(array $m) => $this->presentationEnd($m[0])],
+            ['GET',    '#^/api/admin/pads$#',                  fn(array $m) => $this->adminPads()],
+            ['GET',    "#^/events/pad/$id$#",                  fn(array $m) => $this->subscribePad($m[0])],
+            ['GET',    "#^/events/presentation/$id$#",         fn(array $m) => $this->subscribePresentation($m[0])],
+        ];
+
+        $pathMatched = false;
+        foreach ($routes as [$routeMethod, $pattern, $handler]) {
+            if (!preg_match($pattern, $path, $m)) {
+                continue;
+            }
+            $pathMatched = true;
+            if ($routeMethod !== $method) {
+                continue;
+            }
+            // CSRF: logged-in requests that change something must carry the token. Exempt are login (no cookie yet)
+            // and the presentation endpoints: sendBeacon cannot set headers, and their control token is the secret.
+            if ($method !== 'GET' && $this->role !== Auth::ANON && $path !== '/api/login' && !str_starts_with($path, '/api/presentations/')) {
+                $this->checkCsrf();
+            }
+            $handler(array_values(array_slice($m, 1)));
+        }
+        throw new HttpError($pathMatched ? 405 : 404, $pathMatched ? 'Method not allowed' : 'Not found');
+    }
+
+    // --- pages ----------------------------------------------------------------
+
+    private function shell(): never
+    {
+        // file names carry a content hash (see frontend/build.mjs); the manifest names the current ones
+        $manifest = json_decode((string) @file_get_contents($this->webRoot . '/assets/manifest.json'), true);
+        $assets = [
+            'js'  => '/assets/' . (is_array($manifest) && is_string($manifest['js'] ?? null) ? $manifest['js'] : 'missing.js'),
+            'css' => '/assets/' . (is_array($manifest) && is_string($manifest['css'] ?? null) ? $manifest['css'] : 'missing.css'),
+        ];
+        header('Content-Type: text/html; charset=utf-8');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: no-referrer');
+        require PHPAD_APP_DIR . '/templates/shell.php';
+        exit;
+    }
+
+    // --- auth -----------------------------------------------------------------
+
+    private function me(): never
+    {
+        Http::json([
+            'role'      => $this->role,
+            'access'    => $this->config->access,
+            'can_read'  => $this->auth->canRead($this->role),
+            'can_write' => $this->auth->canWrite($this->role),
+            'csrf'      => $this->auth->csrfToken($this->cookie, $this->now),
+            'uploads'   => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
+        ]);
+    }
+
+    private function login(): never
+    {
+        $this->rateLimit('login', 10, 900);
+        $password = Http::jsonBody(10_000)['password'] ?? null;
+        $cookie = is_string($password) ? $this->auth->login($password, $this->now) : null;
+        if ($cookie === null) {
+            usleep(random_int(200_000, 400_000));
+            throw new HttpError(403, 'Wrong password');
+        }
+        $this->setAuthCookie($cookie, $this->now + Auth::MAX_AGE);
+        Http::json(['role' => $this->auth->role($cookie, $this->now)]);
+    }
+
+    private function logout(): never
+    {
+        $this->setAuthCookie('', 1);
+        Http::json(['ok' => true]);
+    }
+
+    private function setAuthCookie(string $value, int $expires): void
+    {
+        setcookie(Auth::COOKIE, $value, [
+            'expires'  => $expires,
+            'path'     => '/',
+            'secure'   => true, // browsers also accept Secure cookies on http://localhost
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    private function checkCsrf(): void
+    {
+        $expected = $this->auth->csrfToken($this->cookie, $this->now);
+        $given = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if ($expected === null || !is_string($given) || !hash_equals($expected, $given)) {
+            throw new HttpError(403, 'Invalid CSRF token, reload the page');
+        }
+    }
+
+    /**
+     * Per-IP limit; answers 429 when exceeded.
+     *
+     * @param positive-int $limit
+     * @param positive-int $windowSeconds
+     */
+    private function rateLimit(string $name, int $limit, int $windowSeconds): void
+    {
+        if (!$this->config->rateLimits) {
+            return;
+        }
+        $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+        if (!$this->counter->allow("$name:$ip", $limit, $windowSeconds, $this->now)) {
+            throw new HttpError(429, 'Too many requests, slow down');
+        }
+    }
+
+    private function requireRead(): void
+    {
+        if (!$this->auth->canRead($this->role)) {
+            throw new HttpError(401, 'Login required');
+        }
+    }
+
+    private function requireWrite(): void
+    {
+        if (!$this->auth->canWrite($this->role)) {
+            throw new HttpError(401, 'Login required to edit');
+        }
+    }
+
+    private function requireAdmin(): void
+    {
+        if ($this->role !== Auth::ADMIN) {
+            throw new HttpError(403, 'Admins only');
+        }
+    }
+
+    private function requirePad(string $id): void
+    {
+        if (!$this->pads->exists($id)) {
+            throw new HttpError(404, 'Pad not found');
+        }
+    }
+
+    // --- pads -----------------------------------------------------------------
+
+    private function createPad(): never
+    {
+        $this->requireWrite();
+        $this->rateLimit('create', 60, 3600);
+        Http::json(['id' => $this->pads->create($this->now)], 201);
+    }
+
+    private function loadPad(string $id): never
+    {
+        $this->requireRead();
+        $this->requirePad($id);
+        $after = filter_input(INPUT_GET, 'after', FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        Http::json($this->pads->load($id, is_int($after) ? $after : null));
+    }
+
+    private function deletePad(string $id): never
+    {
+        $this->requireAdmin();
+        $this->requirePad($id);
+        $this->uploads->removeFiles($this->pads->delete($id));
+        $this->publisher->publish('pad_' . $id, ['type' => 'deleted']);
+        Http::json(['ok' => true]);
+    }
+
+    private function postUpdate(string $id): never
+    {
+        $this->requireWrite();
+        $this->requirePad($id);
+        if ($this->role === Auth::ANON) {
+            $this->rateLimit('update', 600, 60); // only reachable when access is "public"
+        }
+        $data = Http::body(self::MAX_UPDATE_BYTES);
+        if ($data === '') {
+            throw new HttpError(400, 'Empty update');
+        }
+        $seq = $this->pads->appendUpdate($id, $data, $this->now);
+
+        $b64 = base64_encode($data);
+        $message = strlen($b64) <= self::MAX_INLINE_UPDATE_B64
+            ? ['type' => 'update', 'seq' => $seq, 'data' => $b64, 'client' => $this->clientId()]
+            : ['type' => 'update-ref', 'seq' => $seq, 'client' => $this->clientId()];
+        $this->publisher->publish('pad_' . $id, $message);
+        Http::json(['seq' => $seq]);
+    }
+
+    private function postAwareness(string $id): never
+    {
+        $this->requireRead();
+        $this->requirePad($id);
+        $this->rateLimit('awareness', 600, 60);
+        $data = Http::base64(Http::jsonBody(self::MAX_AWARENESS_BYTES)['data'] ?? null, 'data');
+        $this->publisher->publish('pad_' . $id, ['type' => 'awareness', 'data' => base64_encode($data), 'client' => $this->clientId()]);
+        Http::json(['ok' => true]);
+    }
+
+    /** Random id each browser tab picks, so it can recognise its own messages coming back. */
+    private function clientId(): string
+    {
+        $client = $_SERVER['HTTP_X_CLIENT_ID'] ?? '';
+        return is_string($client) && preg_match('/^[A-Za-z0-9_-]{1,40}$/', $client) ? $client : '';
+    }
+
+    // --- history --------------------------------------------------------------
+
+    private function listCheckpoints(string $id): never
+    {
+        $this->requireRead();
+        $this->requirePad($id);
+        Http::json($this->pads->checkpoints($id));
+    }
+
+    private function postCheckpoint(string $id): never
+    {
+        $this->requireWrite();
+        $this->requirePad($id);
+        $body = Http::jsonBody(self::MAX_CHECKPOINT_BYTES);
+        $uptoSeq = $body['upto_seq'] ?? null;
+        $text = $body['text'] ?? null;
+        $kind = $body['kind'] ?? 'auto';
+        if (!is_int($uptoSeq) || $uptoSeq < 0 || !is_string($text) || !in_array($kind, ['auto', 'restore'], true)) {
+            throw new HttpError(400, 'Expected upto_seq (int), state (base64), text (string), kind (auto|restore)');
+        }
+        $state = Http::base64($body['state'] ?? null, 'state');
+        $checkpointId = $this->pads->addCheckpoint($id, $uptoSeq, $state, $text, $kind, $this->now, $this->config);
+        $this->publisher->publish('pad_' . $id, ['type' => 'checkpoint', 'id' => $checkpointId, 'title' => PadStore::titleOf($text)]);
+        Http::json(['id' => $checkpointId], 201);
+    }
+
+    private function getCheckpoint(string $id, int $checkpointId): never
+    {
+        $this->requireRead();
+        $this->requirePad($id);
+        $text = $this->pads->checkpointText($id, $checkpointId);
+        if ($text === null) {
+            throw new HttpError(404, 'Checkpoint not found');
+        }
+        Http::json(['id' => $checkpointId, 'text' => $text]);
+    }
+
+    // --- images ---------------------------------------------------------------
+
+    private function postUpload(string $id): never
+    {
+        if ($this->role === Auth::ANON) {
+            throw new HttpError(401, 'Login required to upload');
+        }
+        if ($this->config->uploadMode === Config::UPLOADS_OFF) {
+            throw new HttpError(403, 'Uploads are disabled');
+        }
+        $this->requirePad($id);
+        $this->rateLimit('upload', 60, 3600);
+        $file = $_FILES['image'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+            throw new HttpError(400, 'Expected one image in the "image" field');
+        }
+        $uploadId = $this->uploads->store($id, $file['tmp_name'], $this->config, $this->now);
+        Http::json(['url' => '/img/' . $uploadId], 201);
+    }
+
+    private function getImage(string $id): never
+    {
+        $this->requireRead();
+        $image = $this->uploads->find($id, $this->now);
+        if ($image === null || !is_file($image['path'])) {
+            throw new HttpError(404, 'Image not found');
+        }
+        header('Content-Type: ' . $image['mime']);
+        header('Content-Length: ' . filesize($image['path']));
+        header('Cache-Control: private, max-age=31536000, immutable');
+        header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: default-src 'none'");
+        readfile($image['path']);
+        exit;
+    }
+
+    // --- presentations --------------------------------------------------------
+
+    private function startPresentation(string $id): never
+    {
+        $this->requireRead();
+        $this->requirePad($id);
+        Http::json($this->presentations->start($id, $this->now), 201);
+    }
+
+    private function getPresentation(string $pid): never
+    {
+        $this->requireRead();
+        $presentation = $this->presentations->get($pid, $this->now) ?? throw new HttpError(404, 'Presentation not found');
+        Http::json($presentation);
+    }
+
+    private function presentationSlide(string $pid): never
+    {
+        $body = Http::jsonBody(1_000);
+        $this->presentations->control($pid, $body['token'] ?? null, $this->now);
+        $slide = $body['slide'] ?? null;
+        if (!is_int($slide) || $slide < 0 || $slide > 10_000) {
+            throw new HttpError(400, 'Expected slide (int)');
+        }
+        $this->presentations->setSlide($pid, $slide, $this->now);
+        $this->publisher->publish('pres_' . $pid, ['type' => 'slide', 'slide' => $slide]);
+        Http::json(['ok' => true]);
+    }
+
+    private function presentationHeartbeat(string $pid): never
+    {
+        $this->presentations->control($pid, Http::jsonBody(1_000)['token'] ?? null, $this->now);
+        $this->presentations->heartbeat($pid, $this->now);
+        $this->publisher->publish('pres_' . $pid, ['type' => 'heartbeat']);
+        Http::json(['ok' => true]);
+    }
+
+    private function presentationEnd(string $pid): never
+    {
+        // sendBeacon sends text/plain, so parse the body regardless of its content type
+        $this->presentations->control($pid, Http::jsonBody(1_000)['token'] ?? null, $this->now);
+        $this->presentations->end($pid, $this->now);
+        $this->publisher->publish('pres_' . $pid, ['type' => 'ended']);
+        Http::json(['ok' => true]);
+    }
+
+    // --- admin ----------------------------------------------------------------
+
+    private function adminPads(): never
+    {
+        $this->requireAdmin();
+        Http::json($this->pads->all());
+    }
+
+    // --- live events ----------------------------------------------------------
+
+    private function subscribePad(string $id): never
+    {
+        $this->requireRead();
+        $this->requirePad($id);
+        (new \Nchan())->subscribe('pad_' . $id);
+    }
+
+    private function subscribePresentation(string $pid): never
+    {
+        $this->requireRead();
+        $this->presentations->get($pid, $this->now) ?? throw new HttpError(404, 'Presentation not found');
+        (new \Nchan())->subscribe('pres_' . $pid);
+    }
+}

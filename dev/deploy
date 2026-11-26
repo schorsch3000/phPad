@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Copies htdocs/ and app/ to the server. app_data/ is never touched: this script only ever writes
+# to <DEPLOY_DIR>/htdocs and <DEPLOY_DIR>/app.
+#
+# Settings come from the environment (for example a direnv .envrc) or from dev/deploy.env (not committed):
+#   DEPLOY_HOST=user@server
+#   DEPLOY_DIR=/home/user/domains/pad.example.com      # contains htdocs/, app/, app_data/; relative = from the remote home
+#
+# Database migrations run automatically on the first request after a deploy.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -f "$ROOT/dev/deploy.env" ]; then
+    # shellcheck source=/dev/null
+    source "$ROOT/dev/deploy.env"
+fi
+: "${DEPLOY_HOST:?not set (environment or dev/deploy.env)}" "${DEPLOY_DIR:?not set (environment or dev/deploy.env)}"
+
+if ! git -C "$ROOT" diff --quiet -- htdocs/assets frontend; then
+    echo "Uncommitted frontend changes. Run 'npm run build' and commit first." >&2
+    exit 1
+fi
+
+# app first: the new htdocs/index.php may need new app code, never the other way round
+rsync -az --delete "$ROOT/app/" "$DEPLOY_HOST:$DEPLOY_DIR/app/"
+rsync -az --delete "$ROOT/htdocs/" "$DEPLOY_HOST:$DEPLOY_DIR/htdocs/"
+echo "Deployed to $DEPLOY_HOST:$DEPLOY_DIR (htdocs, app). app_data was not touched."

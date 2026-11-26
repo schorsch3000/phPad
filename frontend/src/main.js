@@ -1,0 +1,64 @@
+import '@fontsource-variable/inter/wght.css';
+import './style.css';
+import { loadMe } from './api.js';
+import { h } from './dom.js';
+import { homeView } from './views/home.js';
+import { joinDialog } from './views/join.js';
+
+const app = document.getElementById('app');
+
+// The editor views are separate chunks. A tab still running an older build may ask for a chunk
+// that a deploy removed: then reload once to get the current build.
+async function load(importer) {
+    try {
+        return await importer();
+    } catch (err) {
+        if (!sessionStorage.getItem('phpad.reloaded')) {
+            sessionStorage.setItem('phpad.reloaded', '1');
+            location.reload();
+        }
+        throw err;
+    }
+}
+const loadPad = () => load(() => import('./views/pad.js'));
+const loadPresent = () => load(() => import('./views/present.js'));
+
+/** Each view returns a cleanup function that is called before the next view renders. */
+let cleanup = () => {};
+
+
+async function render() {
+    cleanup();
+    cleanup = () => {};
+    app.replaceChildren();
+
+    let me;
+    try {
+        me = await loadMe();
+    } catch {
+        app.append(h('main', { class: 'center-page' }, h('p', {}, 'phPad could not reach the server. Reload to try again.')));
+        return;
+    }
+
+    const path = location.pathname;
+    let m;
+    if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})\/present\/([A-Za-z0-9_-]{22})$/))) {
+        if (!me.can_read) me = await joinDialog(me, { askName: false });
+        cleanup = me.can_read ? (await loadPresent()).presentView(app, me, m[1], m[2]) : homeView(app, me);
+    } else if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})$/))) {
+        cleanup = (await loadPad()).padView(app, me, m[1]);
+    } else {
+        cleanup = homeView(app, me);
+        // fetch the editor in the background, so opening a pad is instant
+        (window.requestIdleCallback || setTimeout)(() => loadPad().catch(() => {}));
+    }
+    try {
+        sessionStorage.removeItem('phpad.reloaded');
+    } catch {
+        // storage unavailable
+    }
+}
+
+window.addEventListener('popstate', render);
+window.addEventListener('phpad:navigate', render);
+render();

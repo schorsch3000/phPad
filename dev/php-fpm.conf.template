@@ -1,0 +1,20 @@
+[global]
+pid = @RUN@/php-fpm.pid
+error_log = @RUN@/php-fpm.log
+daemonize = yes
+
+[phpad]
+listen = @RUN@/php-fpm.sock
+pm = dynamic
+pm.max_children = 8
+pm.start_servers = 2
+pm.min_spare_servers = 1
+pm.max_spare_servers = 4
+catch_workers_output = yes
+clear_env = yes
+env[NCHAN_KEY] = @NCHAN_KEY@
+env[PHPAD_DATA_DIR] = @DATA@
+php_admin_value[error_log] = @RUN@/php-error.log
+php_admin_flag[log_errors] = on
+php_admin_value[upload_max_filesize] = 20M
+php_admin_value[post_max_size] = 25M

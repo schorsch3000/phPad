@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phpad\Tests;
+
+use Phpad\Auth;
+use Phpad\Config;
+use PHPUnit\Framework\TestCase;
+
+final class AuthTest extends TestCase
+{
+    private const NOW = 1_800_000_000;
+
+    /**
+     * @param list<string> $user
+     * @param list<string> $admin
+     */
+    private static function config(array $user, array $admin = [], string $secret = 'secret-secret-secret-secret-secret', string $access = 'public-read'): Config
+    {
+        return Config::fromArray([
+            'access'        => $access,
+            'server_secret' => $secret,
+            'passwords'     => ['user' => $user, 'admin' => $admin],
+        ]);
+    }
+
+    private static function hash(string $password): string
+    {
+        return password_hash($password, PASSWORD_DEFAULT, ['cost' => 4]);
+    }
+
+    public function testValidPasswordGivesCookieWithRole(): void
+    {
+        $auth = new Auth(self::config([self::hash('old'), self::hash('new')], [self::hash('boss')]));
+
+        self::assertSame(Auth::USER, $auth->role($auth->login('new', self::NOW), self::NOW));
+        self::assertSame(Auth::ADMIN, $auth->role($auth->login('boss', self::NOW), self::NOW));
+        self::assertNull($auth->login('wrong', self::NOW));
+    }
+
+    public function testRemovingThePasswordInvalidatesItsCookies(): void
+    {
+        $old = self::hash('old');
+        $new = self::hash('new');
+        $cookieOld = (new Auth(self::config([$old, $new])))->login('old', self::NOW);
+        $cookieNew = (new Auth(self::config([$old, $new])))->login('new', self::NOW);
+
+        $rotated = new Auth(self::config([$new]));
+        self::assertSame(Auth::ANON, $rotated->role($cookieOld, self::NOW));
+        self::assertSame(Auth::USER, $rotated->role($cookieNew, self::NOW));
+    }
+
+    public function testChangingTheSecretLogsEveryoneOut(): void
+    {
+        $hash = self::hash('pw');
+        $cookie = (new Auth(self::config([$hash])))->login('pw', self::NOW);
+
+        $auth = new Auth(self::config([$hash], secret: 'another-secret-another-secret-xx'));
+        self::assertSame(Auth::ANON, $auth->role($cookie, self::NOW));
+    }
+
+    public function testTamperedOrExpiredCookiesAreRejected(): void
+    {
+        $hash = self::hash('pw');
+        $auth = new Auth(self::config([$hash], [$hash]));
+        $cookie = (string) $auth->login('pw', self::NOW);
+        self::assertStringStartsWith('admin.', $cookie);
+
+        self::assertSame(Auth::ANON, $auth->role('user' . substr($cookie, 5), self::NOW), 'role swapped');
+        self::assertSame(Auth::ANON, $auth->role(substr($cookie, 0, -1) . (str_ends_with($cookie, '0') ? '1' : '0'), self::NOW), 'mac changed');
+        self::assertSame(Auth::ANON, $auth->role($cookie, self::NOW + Auth::MAX_AGE + 1), 'expired');
+        self::assertSame(Auth::ANON, $auth->role('garbage', self::NOW));
+        self::assertSame(Auth::ANON, $auth->role(null, self::NOW));
+    }
+
+    public function testCsrfTokenOnlyForValidCookies(): void
+    {
+        $auth = new Auth(self::config([self::hash('pw')]));
+        $cookie = $auth->login('pw', self::NOW);
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $auth->csrfToken($cookie, self::NOW));
+        self::assertNull($auth->csrfToken(null, self::NOW));
+    }
+
+    public function testAccessLevels(): void
+    {
+        $cases = [
+            // access, anon read, anon write, user read, user write
+            ['public', true, true, true, true],
+            ['public-read', true, false, true, true],
+            ['private', false, false, true, true],
+        ];
+        foreach ($cases as [$access, $anonRead, $anonWrite, $userRead, $userWrite]) {
+            $auth = new Auth(self::config([], access: $access));
+            self::assertSame($anonRead, $auth->canRead(Auth::ANON), $access);
+            self::assertSame($anonWrite, $auth->canWrite(Auth::ANON), $access);
+            self::assertSame($userRead, $auth->canRead(Auth::USER), $access);
+            self::assertSame($userWrite, $auth->canWrite(Auth::USER), $access);
+        }
+    }
+}

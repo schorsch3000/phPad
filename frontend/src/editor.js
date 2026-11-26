@@ -1,0 +1,97 @@
+// CodeMirror 6 bound to the pad's Y.Text. y-codemirror.next draws the remote cursors with
+// name and color from each user's awareness state ({user: {name, color, colorLight}}).
+
+import * as Y from 'yjs';
+import { EditorState } from '@codemirror/state';
+import {
+    EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
+    drawSelection, dropCursor, highlightSpecialChars, rectangularSelection,
+} from '@codemirror/view';
+import { defaultKeymap, indentWithTab } from '@codemirror/commands';
+import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching } from '@codemirror/language';
+import { tags as t } from '@lezer/highlight';
+import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+import { markdown } from '@codemirror/lang-markdown';
+import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+
+const theme = EditorView.theme({
+    '&': { height: '100%', backgroundColor: 'var(--surface)', color: 'var(--text)' },
+    '.cm-scroller': { fontFamily: 'var(--mono)', fontSize: '13.5px', lineHeight: '1.75' },
+    '.cm-content': { padding: '24px 0', caretColor: 'var(--text)' },
+    '.cm-line': { padding: '0 24px 0 12px' },
+    '.cm-gutters': { backgroundColor: 'var(--surface)', color: 'var(--faint)', border: 'none' },
+    '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--active-line)' },
+    '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--text)' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--selection) !important' },
+    '.cm-ySelectionInfo': { fontFamily: 'var(--sans)', fontSize: '11px', fontWeight: '500', padding: '1px 6px', borderRadius: '4px 4px 4px 0', opacity: '1', top: '-1.3em' },
+});
+
+/** Markdown source highlighting: structure through weight and muted markup, colors from the theme tokens. */
+const highlight = HighlightStyle.define([
+    { tag: t.heading1, fontWeight: '700', fontSize: '1.15em' },
+    { tag: [t.heading2, t.heading3, t.heading4, t.heading5, t.heading6], fontWeight: '700' },
+    { tag: t.strong, fontWeight: '700' },
+    { tag: t.emphasis, fontStyle: 'italic' },
+    { tag: t.strikethrough, textDecoration: 'line-through' },
+    { tag: [t.processingInstruction, t.contentSeparator, t.punctuation], color: 'var(--faint)' },
+    { tag: [t.link, t.url], color: 'var(--link)' },
+    { tag: t.monospace, color: 'var(--code-fg)' },
+    { tag: t.quote, color: 'var(--muted)' },
+    { tag: t.list, color: 'var(--text)' },
+]);
+
+/**
+ * @param {HTMLElement} parent
+ * @param {import('./sync.js').PadSync} sync
+ * @param {{readOnly: boolean, onPaste?: (files: File[]) => void}} options
+ */
+export function createEditor(parent, sync, { readOnly, onPaste }) {
+    const undoManager = new Y.UndoManager(sync.text);
+    const view = new EditorView({
+        parent,
+        state: EditorState.create({
+            doc: sync.text.toString(),
+            extensions: [
+                lineNumbers(),
+                highlightActiveLineGutter(),
+                highlightSpecialChars(),
+                drawSelection(),
+                dropCursor(),
+                EditorState.allowMultipleSelections.of(true),
+                indentOnInput(),
+                syntaxHighlighting(highlight),
+                bracketMatching(),
+                rectangularSelection(),
+                highlightActiveLine(),
+                highlightSelectionMatches(),
+                keymap.of([...yUndoManagerKeymap, ...defaultKeymap, ...searchKeymap, indentWithTab]),
+                markdown(),
+                EditorView.lineWrapping,
+                yCollab(sync.text, sync.awareness, { undoManager }),
+                EditorState.readOnly.of(readOnly),
+                EditorView.editable.of(!readOnly),
+                EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
+                EditorView.domEventHandlers({
+                    paste(event) {
+                        const files = [...(event.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+                        if (files.length && onPaste) {
+                            event.preventDefault();
+                            onPaste(files);
+                            return true;
+                        }
+                        return false;
+                    },
+                }),
+                theme,
+            ],
+        }),
+    });
+    return view;
+}
+
+/** Inserts text at the main cursor (used for uploaded image links). */
+export function insertAtCursor(view, text) {
+    const { from, to } = view.state.selection.main;
+    view.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } });
+    view.focus();
+}

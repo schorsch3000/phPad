@@ -1,0 +1,28 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Creates <data dir>/config.json with a random server_secret and no passwords, unless it exists.
+// Usage: app/bin/init-config [data dir], default: app_data next to app
+
+$dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: dirname(__DIR__, 2) . '/app_data');
+if (!is_dir($dir) && !mkdir($dir, 0750, true)) {
+    fwrite(STDERR, "Cannot create $dir\n");
+    exit(1);
+}
+$file = "$dir/config.json";
+if (file_exists($file)) {
+    fwrite(STDERR, "$file exists, leaving it alone\n");
+    exit(0);
+}
+$config = [
+    'access'        => 'public-read',
+    'server_secret' => bin2hex(random_bytes(32)),
+    'passwords'     => ['user' => [], 'admin' => []],
+    'uploads'       => ['mode' => 'off', 'ttl_days' => 30, 'max_bytes' => 5000000],
+    'history'       => ['keep_all_days' => 7, 'daily_days' => 30, 'weekly_days' => 365],
+];
+file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+chmod($file, 0600);
+echo "Created $file. Add password hashes from app/bin/hash-password.\n";

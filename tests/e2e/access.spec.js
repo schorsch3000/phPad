@@ -1,0 +1,80 @@
+import { readFileSync } from 'node:fs';
+import { createPad, DATA, editorText, expect, login, newUser, resetConfig, test, typeInEditor, writeConfig } from './helpers.js';
+
+test.beforeEach(resetConfig);
+
+test('public-read: anonymous people can read but not edit', async ({ browser }) => {
+    const writer = await newUser(browser, 'Writer');
+    await login(writer.page, 'user');
+    const path = await createPad(writer.page);
+    await typeInEditor(writer.page, '# Shared');
+
+    const reader = await newUser(browser, 'Reader');
+    await reader.page.goto(path); // has a name already, so no dialog: reading needs no login here
+    await expect(editorText(reader.page)).toContainText('Shared');
+    await expect(editorText(reader.page)).toHaveAttribute('contenteditable', 'false');
+    await expect(reader.page.locator('.pad-foot')).toContainText('read only');
+});
+
+test('private: nothing is visible without the password', async ({ browser }) => {
+    const writer = await newUser(browser, 'Writer');
+    await login(writer.page, 'user');
+    const path = await createPad(writer.page);
+    await typeInEditor(writer.page, '# Secret');
+    writeConfig({ access: 'private' });
+
+    const stranger = await newUser(browser, 'Stranger');
+    const response = await stranger.page.request.get(`/api${path.replace('/p/', '/pads/')}`);
+    expect(response.status()).toBe(401);
+
+    await stranger.page.goto(path);
+    await expect(stranger.page.getByRole('button', { name: 'Read only' })).toHaveCount(0);
+    await stranger.page.getByLabel('Password').fill('wrong');
+    await stranger.page.getByRole('button', { name: 'Join' }).click();
+    await expect(stranger.page.getByRole('alert')).toHaveText('Wrong password.');
+
+    await stranger.page.getByLabel('Password').fill('user');
+    await stranger.page.getByRole('button', { name: 'Join' }).click();
+    await expect(editorText(stranger.page)).toContainText('Secret');
+});
+
+test('public: anyone can create and edit pads', async ({ browser }) => {
+    writeConfig({ access: 'public' });
+    const anon = await newUser(browser, 'Anon');
+    const path = await createPad(anon.page);
+    await typeInEditor(anon.page, '# Open pad');
+
+    const other = await newUser(browser, 'Other');
+    await other.page.goto(path);
+    await expect(editorText(other.page)).toContainText('Open pad');
+});
+
+test('removing a password from the config logs out everyone who used it', async ({ browser }) => {
+    const { context, page } = await newUser(browser, 'Rotating');
+    await login(page, 'user');
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+
+    // replace the user password with a different one: the cookie was bound to the old hash
+    const current = JSON.parse(readFileSync(`${DATA}/config.json`, 'utf8'));
+    const admin = current.passwords.admin;
+    writeConfig({ passwords: { user: [], admin } });
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible();
+    await context.close();
+});
+
+test('wrong passwords are rate limited', async ({ browser }) => {
+    writeConfig({ rate_limits: true });
+    const { page } = await newUser(browser, 'Guesser');
+    await page.goto('/');
+    const statuses = await page.evaluate(async () => {
+        const out = [];
+        for (let i = 0; i < 12; i++) {
+            const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"password":"guess"}' });
+            out.push(res.status);
+        }
+        return out;
+    });
+    expect(statuses).toContain(429);
+});

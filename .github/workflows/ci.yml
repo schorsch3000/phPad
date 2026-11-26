@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Every job runs in Debian trixie, the same system as the development container:
+# PHP 8.4, nginx with libnginx-mod-nchan and Chromium all come from Debian packages.
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install PHP
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git unzip composer \
+            php8.4-cli php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-xml
+      - uses: actions/checkout@v4
+      - run: composer install --no-interaction --no-progress
+      - name: Syntax check
+        run: for f in $(find app public tests/php -name '*.php') app/bin/*; do php -l "$f" > /dev/null || exit 1; done
+      - run: vendor/bin/phpstan analyse --memory-limit=512M --no-progress
+      - run: vendor/bin/phpunit
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Committed build is up to date
+        run: git diff --exit-code -- htdocs/assets || (echo "Run 'npm run build' and commit htdocs/assets." && exit 1)
+
+  e2e:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Install nginx, nchan, PHP-FPM, Chromium, Node
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git curl procps \
+            nginx libnginx-mod-nchan php8.4-fpm php8.4-cli php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu \
+            chromium fonts-liberation fonts-noto-color-emoji nodejs npm
+          # the nchan module always creates this folder at startup, whatever the config says
+          mkdir -p /var/lib/nginx/body
+          useradd --create-home ci
+          chown ci /var/lib/nginx/body
+      - uses: actions/checkout@v4
+      - name: Run end-to-end tests as a normal user
+        run: |
+          chown -R ci .
+          su ci -c 'npm ci && PHPAD_CHROMIUM=/usr/bin/chromium npx playwright test'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+            dev/run/*.log

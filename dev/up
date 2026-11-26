@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Starts a local phPad: nginx (with nchan) on 127.0.0.1:$PHPAD_DEV_PORT and php-fpm, as the current user.
+#   PHPAD_DEV_PORT   default 8080 (the nchan publish server always uses 127.0.0.1:8090, like production)
+#   PHPAD_DEV_DATA   data folder, default <repo>/app_data
+# A new data folder gets a config.json with the passwords "user" and "admin".
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RUN="$ROOT/dev/run"
+PORT="${PHPAD_DEV_PORT:-8080}"
+DATA="${PHPAD_DEV_DATA:-$ROOT/app_data}"
+NCHAN_KEY="dev-key-not-secret"
+
+"$ROOT/dev/down" >/dev/null 2>&1 || true
+mkdir -p "$RUN/tmp"
+
+render() {
+    sed -e "s|@ROOT@|$ROOT|g" -e "s|@RUN@|$RUN|g" -e "s|@PORT@|$PORT|g" \
+        -e "s|@DATA@|$DATA|g" -e "s|@NCHAN_KEY@|$NCHAN_KEY|g" "$1" > "$2"
+}
+render "$ROOT/dev/nginx/nginx.conf.template" "$RUN/nginx.conf"
+render "$ROOT/dev/nginx/vhost.conf.template" "$RUN/vhost.conf"
+render "$ROOT/dev/php-fpm.conf.template" "$RUN/php-fpm.conf"
+cp "$ROOT/dev/nginx/nchan-sub.conf" "$RUN/nchan-sub.conf"
+# the production nchan.conf unchanged, except where the key file lives
+sed "s|/etc/nginx/nchan-keys.conf|$RUN/nchan-keys.conf|" "$ROOT/dev/nginx/nchan.conf" > "$RUN/nchan.conf"
+printf '"%s" "localhost";\n' "$NCHAN_KEY" > "$RUN/nchan-keys.conf"
+
+if [ ! -f "$DATA/config.json" ]; then
+    "$ROOT/app/bin/init-config" "$DATA" >/dev/null
+    php -r '
+        $file = $argv[1];
+        $c = json_decode(file_get_contents($file), true);
+        $c["passwords"]["user"]  = [password_hash("user", PASSWORD_DEFAULT)];
+        $c["passwords"]["admin"] = [password_hash("admin", PASSWORD_DEFAULT)];
+        $c["uploads"]["mode"] = "on";
+        file_put_contents($file, json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    ' "$DATA/config.json"
+    echo "Created $DATA/config.json (passwords: user / admin)"
+fi
+
+# -d: pcov (installed for coverage) would otherwise print a JIT warning on every start
+php-fpm8.4 -d opcache.jit=disable --fpm-config "$RUN/php-fpm.conf" --prefix "$RUN"
+# a crashing worker would otherwise drop a core dump of ~70 MB into the current folder
+ulimit -c 0
+nginx -p "$RUN" -c "$RUN/nginx.conf" -e "$RUN/nginx-error.log"
+
+for _ in $(seq 50); do
+    curl -fs -o /dev/null "http://localhost:$PORT/api/me" && break
+    sleep 0.1
+done
+curl -fs -o /dev/null "http://localhost:$PORT/api/me" || { echo "phPad did not come up, see $RUN/*.log" >&2; exit 1; }
+echo "phPad running at http://localhost:$PORT/ (data: $DATA). Stop with dev/down."

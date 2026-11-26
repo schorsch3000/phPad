@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Phpad;
+
+use PDO;
+
+/**
+ * Pads, their Yjs update log and their history checkpoints.
+ * The server never interprets Yjs data; it only stores and returns the bytes.
+ */
+final class PadStore
+{
+    public const ID_PATTERN = '/^[A-Za-z0-9_-]{22}$/';
+
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    public function create(int $now): string
+    {
+        $id = Http::randomId(16); // 22 characters, also valid in nchan channel names
+        $this->db->prepare('INSERT INTO pads (id, title, created_at, updated_at) VALUES (?, \'\', ?, ?)')
+            ->execute([$id, $now, $now]);
+        return $id;
+    }
+
+    public function exists(string $id): bool
+    {
+        if (!preg_match(self::ID_PATTERN, $id)) {
+            return false;
+        }
+        $stmt = $this->db->prepare('SELECT 1 FROM pads WHERE id = ?');
+        $stmt->execute([$id]);
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Everything a client needs to build the current document:
+     * the newest checkpoint (if any) and all updates after it. With $after, only what is newer than that sequence number.
+     *
+     * @return array{title: string, checkpoint: array{id: int, upto_seq: int, state: string}|null, updates: list<array{seq: int, data: string}>}
+     */
+    public function load(string $id, ?int $after = null): array
+    {
+        $stmt = $this->db->prepare('SELECT title FROM pads WHERE id = ?');
+        $stmt->execute([$id]);
+        $title = (string) $stmt->fetchColumn();
+
+        // With $after, the checkpoint is only needed when it covers updates the client has not seen:
+        // those updates were deleted when the checkpoint was stored.
+        $checkpoint = null;
+        $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad_id = ? AND upto_seq > ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
+        $stmt->execute([$id, $after ?? -1]);
+        $row = $stmt->fetch();
+        if ($row !== false) {
+            $checkpoint = ['id' => (int) $row['id'], 'upto_seq' => (int) $row['upto_seq'], 'state' => base64_encode($row['state'])];
+            $after = (int) $row['upto_seq'];
+        }
+
+        $stmt = $this->db->prepare('SELECT seq, data FROM updates WHERE pad_id = ? AND seq > ? ORDER BY seq');
+        $stmt->execute([$id, $after ?? 0]);
+        $updates = [];
+        foreach ($stmt as $row) {
+            $updates[] = ['seq' => (int) $row['seq'], 'data' => base64_encode($row['data'])];
+        }
+
+        return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
+    }
+
+    /** Stores one Yjs update and returns its sequence number. */
+    public function appendUpdate(string $id, string $data, int $now): int
+    {
+        $stmt = $this->db->prepare('INSERT INTO updates (pad_id, data, created_at) VALUES (?, ?, ?)');
+        $stmt->bindValue(1, $id);
+        $stmt->bindValue(2, $data, PDO::PARAM_LOB);
+        $stmt->bindValue(3, $now, PDO::PARAM_INT);
+        $stmt->execute();
+        $seq = (int) $this->db->lastInsertId();
+        $this->db->prepare('UPDATE pads SET updated_at = ? WHERE id = ?')->execute([$now, $id]);
+        return $seq;
+    }
+
+    /**
+     * Stores a checkpoint that covers all updates up to $uptoSeq, then deletes those updates
+     * and thins out old checkpoints. Returns the checkpoint id.
+     */
+    public function addCheckpoint(string $id, int $uptoSeq, string $state, string $text, string $kind, int $now, Config $config): int
+    {
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            $stmt = $this->db->prepare('SELECT COALESCE(MAX(upto_seq), 0) FROM checkpoints WHERE pad_id = ?');
+            $stmt->execute([$id]);
+            if ($uptoSeq < (int) $stmt->fetchColumn()) {
+                throw new HttpError(409, 'A newer checkpoint exists');
+            }
+            $stmt = $this->db->prepare('SELECT COALESCE(MAX(seq), 0) FROM updates');
+            $stmt->execute();
+            if ($uptoSeq > (int) $stmt->fetchColumn()) {
+                throw new HttpError(400, 'upto_seq is beyond the newest update');
+            }
+
+            $stmt = $this->db->prepare('INSERT INTO checkpoints (pad_id, upto_seq, state, text, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->bindValue(1, $id);
+            $stmt->bindValue(2, $uptoSeq, PDO::PARAM_INT);
+            $stmt->bindValue(3, $state, PDO::PARAM_LOB);
+            $stmt->bindValue(4, $text);
+            $stmt->bindValue(5, $kind);
+            $stmt->bindValue(6, $now, PDO::PARAM_INT);
+            $stmt->execute();
+            $checkpointId = (int) $this->db->lastInsertId();
+
+            $this->db->prepare('DELETE FROM updates WHERE pad_id = ? AND seq <= ?')->execute([$id, $uptoSeq]);
+            $this->db->prepare('UPDATE pads SET title = ?, updated_at = ? WHERE id = ?')->execute([self::titleOf($text), $now, $id]);
+            $this->thin($id, $now, $config);
+
+            $this->db->exec('COMMIT');
+            return $checkpointId;
+        } catch (\Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    private function thin(string $id, int $now, Config $config): void
+    {
+        $stmt = $this->db->prepare('SELECT id, created_at FROM checkpoints WHERE pad_id = ?');
+        $stmt->execute([$id]);
+        $rows = array_values(array_map(static fn(array $r): array => ['id' => (int) $r['id'], 'created_at' => (int) $r['created_at']], $stmt->fetchAll()));
+        $delete = Thinning::toDelete($rows, $now, $config->keepAllDays, $config->dailyDays, $config->weeklyDays);
+        $stmt = $this->db->prepare('DELETE FROM checkpoints WHERE id = ?');
+        foreach ($delete as $checkpointId) {
+            $stmt->execute([$checkpointId]);
+        }
+    }
+
+    /** @return list<array{id: int, kind: string, created_at: int, title: string}> */
+    public function checkpoints(string $id): array
+    {
+        $stmt = $this->db->prepare('SELECT id, kind, created_at, text FROM checkpoints WHERE pad_id = ? ORDER BY created_at DESC, id DESC');
+        $stmt->execute([$id]);
+        $list = [];
+        foreach ($stmt as $row) {
+            $list[] = ['id' => (int) $row['id'], 'kind' => $row['kind'], 'created_at' => (int) $row['created_at'], 'title' => self::titleOf($row['text'])];
+        }
+        return $list;
+    }
+
+    public function checkpointText(string $id, int $checkpointId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT text FROM checkpoints WHERE pad_id = ? AND id = ?');
+        $stmt->execute([$id, $checkpointId]);
+        $text = $stmt->fetchColumn();
+        return $text === false ? null : (string) $text;
+    }
+
+    /** @return list<array{id: string, title: string, created_at: int, updated_at: int}> */
+    public function all(): array
+    {
+        $stmt = $this->db->prepare('SELECT id, title, created_at, updated_at FROM pads ORDER BY updated_at DESC');
+        $stmt->execute();
+        return array_values(array_map(static fn(array $r): array => [
+            'id' => $r['id'], 'title' => $r['title'], 'created_at' => (int) $r['created_at'], 'updated_at' => (int) $r['updated_at'],
+        ], $stmt->fetchAll()));
+    }
+
+    /**
+     * Deletes the pad; the database cascades to updates, checkpoints, uploads and presentations.
+     *
+     * @return list<string> upload ids whose files must be removed from disk
+     */
+    public function delete(string $id): array
+    {
+        $stmt = $this->db->prepare('SELECT id FROM uploads WHERE pad_id = ?');
+        $stmt->execute([$id]);
+        $uploads = array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+        $this->db->prepare('DELETE FROM pads WHERE id = ?')->execute([$id]);
+        return $uploads;
+    }
+
+    /** The first level-1 heading, or '' if there is none. */
+    public static function titleOf(string $text): string
+    {
+        if (preg_match('/^#[ \t]+(.+?)[ \t#]*$/m', $text, $m)) {
+            return mb_substr(trim($m[1]), 0, 200);
+        }
+        return '';
+    }
+}

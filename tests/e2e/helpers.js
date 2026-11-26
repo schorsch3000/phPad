@@ -1,0 +1,90 @@
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { test as base, expect } from '@playwright/test';
+
+export const DATA = new URL('../../dev/run/e2e-data', import.meta.url).pathname;
+const CONFIG = `${DATA}/config.json`;
+const BASE = `${DATA}/config.base.json`; // what dev/up created, saved before any test changes it
+
+// all tests come from one IP, so rate limits are off except in the test that checks them
+const TEST_DEFAULTS = { access: 'public-read', uploads: { mode: 'on' }, rate_limits: false };
+
+/**
+ * Rewrites config.json (read by the server on every request): the one dev/up created,
+ * plus the test defaults, plus $changes.
+ */
+export function writeConfig(changes) {
+    if (!existsSync(BASE)) copyFileSync(CONFIG, BASE);
+    const config = JSON.parse(readFileSync(BASE, 'utf8'));
+    for (const [key, value] of [...Object.entries(TEST_DEFAULTS), ...Object.entries(changes)]) {
+        config[key] = typeof value === 'object' && !Array.isArray(value) ? { ...config[key], ...value } : value;
+    }
+    writeFileSync(CONFIG, JSON.stringify(config, null, 2));
+    return config;
+}
+
+export function resetConfig() {
+    writeConfig({});
+}
+
+// Contexts made with browser.newContext() are not closed by Playwright. Left open, their Chromium
+// processes pile up across tests until the container's process limit is reached, so every test
+// closes the ones it opened (automatic fixture below).
+const openContexts = new Set();
+
+export const test = base.extend({
+    closeContexts: [async ({}, use) => {
+        await use();
+        await Promise.all([...openContexts].map((c) => c.close().catch(() => {})));
+        openContexts.clear();
+    }, { auto: true }],
+});
+export { expect };
+
+/** A browser context whose user already has a display name, so the join dialog asks only for what is missing. */
+export async function newUser(browser, name) {
+    const context = await browser.newContext();
+    openContexts.add(context);
+    context.on('close', () => openContexts.delete(context));
+    await context.addInitScript((n) => localStorage.setItem('phpad.name', JSON.stringify(n)), name);
+    const page = await context.newPage();
+    return { context, page };
+}
+
+export async function login(page, password) {
+    await page.goto('/');
+    const status = await page.evaluate(async (pw) => {
+        const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+        return res.status;
+    }, password);
+    expect(status).toBe(200);
+}
+
+export async function createPad(page) {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'New pad' }).click();
+    await expect(page).toHaveURL(/\/p\/[A-Za-z0-9_-]{22}$/);
+    await expect(page.locator('.cm-content')).toBeVisible();
+    return new URL(page.url()).pathname;
+}
+
+export async function typeInEditor(page, text) {
+    await page.locator('.cm-content').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(text);
+}
+
+export const editorText = (page) => page.locator('.cm-content');
+
+const RUN = new URL('../../dev/run', import.meta.url).pathname;
+const nginxArgs = ['-p', RUN, '-c', `${RUN}/nginx.conf`, '-e', `${RUN}/nginx-error.log`];
+
+/** Stops nginx (and with it nchan and every live connection and buffered message). */
+export async function stopNginx() {
+    execFileSync('nginx', [...nginxArgs, '-s', 'stop']);
+    for (let i = 0; i < 50 && existsSync(`${RUN}/nginx.pid`); i++) await new Promise((r) => setTimeout(r, 100));
+}
+
+export function startNginx() {
+    if (!existsSync(`${RUN}/nginx.pid`)) execFileSync('nginx', nginxArgs);
+}
