@@ -38,7 +38,9 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 
 - Merging happens in the browser with a CRDT: Yjs, plus CodeMirror 6 and `y-codemirror.next`, which also gives named, colored remote cursors.
 - PHP never interprets the document. It stores the Yjs update bytes in SQLite and relays them through nchan on a per-pad channel.
-- Edits are batched every ~50–150 ms and sent as one POST.
+- Edits are batched every ~100 ms and sent as one POST. The POST carries the burst as separate keystroke updates with their timing (`{steps: [{t, u}]}`, `t` in ms from the first keystroke). The server stores each step as its own update and publishes the steps; other tabs replay them with the original rhythm, so remote text appears as typed instead of in jumps (cosmetic only: up to ~0.1 s later than an instant apply).
+  - Bursts with more than 100 keystrokes or spanning more than 3 s (big edits, everything typed while offline) are sent merged as a single step and appear at once.
+  - If replays fall more than 0.5 s behind, the receiver applies at once instead of letting the delay grow.
 - Cursor and presence data is publish-only. It is never stored, and it carries a timestamp so stale data replayed after a reconnect is ignored.
 - Loading a pad: open the `EventSource` first, then load the latest checkpoint plus all newer updates.
 
@@ -192,7 +194,7 @@ Pads:
 
 - `POST /api/pads` (write) — creates a pad and returns its id.
 - `GET /api/pads/{id}` (read) — returns the title, the newest checkpoint state and the updates after it, base64-encoded.
-- `POST /api/pads/{id}/updates` (write) — body: one batched Yjs update. Stores it, then publishes `{type:"update", seq, data}`.
+- `POST /api/pads/{id}/updates` (write) — body: `{steps: [{t, u}]}`, 1–100 Yjs updates (base64) with ms offsets 0–5000. Stores each as its own update, then publishes `{type:"update", seq, steps, client}` (`seq` of the last step).
 - `POST /api/pads/{id}/awareness` (read) — cursor and presence. Published only, never stored. Rate-limited.
 - `POST /api/pads/{id}/checkpoints` (write) — body: state, text, `upto_seq`. Stores the checkpoint, deletes the updates it covers, thins old checkpoints, and updates the title from the first H1.
 - `GET /api/pads/{id}/checkpoints` (read) — the history list.

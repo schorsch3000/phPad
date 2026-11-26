@@ -11,7 +11,11 @@ use PDO;
  */
 final class App
 {
-    private const MAX_UPDATE_BYTES = 1_000_000;
+    private const MAX_UPDATE_BYTES = 1_400_000; // JSON with base64 steps
+    /** Steps per POST; the browser merges larger bursts (or edits made while offline) into one. */
+    private const MAX_STEPS = 100;
+    /** A burst spans at most this many milliseconds. */
+    private const MAX_STEP_OFFSET = 5_000;
     private const MAX_CHECKPOINT_BYTES = 20_000_000;
     private const MAX_AWARENESS_BYTES = 4_000;
     /** Larger updates are not sent through nchan; clients fetch them instead. */
@@ -283,15 +287,31 @@ final class App
         if ($this->role === Auth::ANON) {
             $this->rateLimit('update', 600, 60); // only reachable when access is "public"
         }
-        $data = Http::body(self::MAX_UPDATE_BYTES);
-        if ($data === '') {
-            throw new HttpError(400, 'Empty update');
-        }
-        $seq = $this->pads->appendUpdate($id, $data, $this->now);
 
-        $b64 = base64_encode($data);
-        $message = strlen($b64) <= self::MAX_INLINE_UPDATE_B64
-            ? ['type' => 'update', 'seq' => $seq, 'data' => $b64, 'client' => $this->clientId()]
+        // A burst of keystrokes as separate Yjs updates, each with its offset in ms from the first one.
+        // Every step is stored as its own update, so what others replay is exactly what is stored.
+        $steps = Http::jsonBody(self::MAX_UPDATE_BYTES)['steps'] ?? null;
+        if (!is_array($steps) || !array_is_list($steps) || $steps === [] || count($steps) > self::MAX_STEPS) {
+            throw new HttpError(400, 'Expected steps: a list of 1 to ' . self::MAX_STEPS . ' {t, u} objects');
+        }
+        $updates = [];
+        $timeline = [];
+        $inlineBytes = 0;
+        foreach ($steps as $step) {
+            $t = is_array($step) ? ($step['t'] ?? null) : null;
+            if (!is_int($t) || $t < 0 || $t > self::MAX_STEP_OFFSET) {
+                throw new HttpError(400, 'Each step needs t: milliseconds from 0 to ' . self::MAX_STEP_OFFSET);
+            }
+            $bytes = Http::base64($step['u'] ?? null, 'u');
+            $updates[] = $bytes;
+            $timeline[] = ['t' => $t, 'u' => base64_encode($bytes)];
+            $inlineBytes += 4 * intdiv(strlen($bytes) + 2, 3);
+        }
+        $seqs = $this->pads->appendUpdates($id, $updates, $this->now);
+        $seq = $seqs[count($seqs) - 1];
+
+        $message = $inlineBytes <= self::MAX_INLINE_UPDATE_B64
+            ? ['type' => 'update', 'seq' => $seq, 'steps' => $timeline, 'client' => $this->clientId()]
             : ['type' => 'update-ref', 'seq' => $seq, 'client' => $this->clientId()];
         $this->publisher->publish('pad_' . $id, $message);
         Http::json(['seq' => $seq]);

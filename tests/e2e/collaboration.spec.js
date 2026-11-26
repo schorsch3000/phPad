@@ -113,3 +113,28 @@ test('code blocks are syntax highlighted in the preview and in the editor', asyn
     });
     expect(colors.token).not.toBe(colors.line);
 });
+
+test('remote typing is replayed keystroke by keystroke, not in jumps', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toBeVisible();
+
+    // Bob records when each change becomes visible
+    await bob.page.evaluate(() => {
+        window.changeTimes = [];
+        window.phpadSync.text.observe(() => window.changeTimes.push(performance.now()));
+    });
+    await editorText(alice.page).click();
+    await alice.page.keyboard.type('abcdefghij', { delay: 30 }); // ~3 keystrokes per 100 ms batch
+
+    await expect(editorText(bob.page)).toContainText('abcdefghij');
+    const times = await bob.page.evaluate(() => window.changeTimes);
+    const gaps = times.slice(1).map((t, i) => t - times[i]);
+    // applied in batches, most changes would land within the same few ms;
+    // replayed, they keep roughly the 30 ms rhythm they were typed with
+    expect(gaps.filter((g) => g >= 15).length).toBeGreaterThanOrEqual(7);
+});

@@ -62,6 +62,16 @@ final class PadStoreTest extends TestCase
         self::assertGreaterThan($s1, $s2);
     }
 
+    public function testABurstIsStoredAsSeparateUpdatesInOrder(): void
+    {
+        $id = $this->pads->create(self::NOW);
+        $seqs = $this->pads->appendUpdates($id, ['k1', 'k2', 'k3'], self::NOW);
+
+        self::assertCount(3, $seqs);
+        self::assertSame($seqs, array_column($this->pads->load($id)['updates'], 'seq'));
+        self::assertSame(array_map(base64_encode(...), ['k1', 'k2', 'k3']), array_column($this->pads->load($id)['updates'], 'data'));
+    }
+
     public function testLoadAfterReturnsOnlyNewerUpdates(): void
     {
         $id = $this->pads->create(self::NOW);

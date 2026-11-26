@@ -14,6 +14,11 @@ const SEND_DELAY = 100;          // ms to collect keystrokes into one POST
 const AWARENESS_DELAY = 100;
 const CHECKPOINT_IDLE = 60_000;  // checkpoint after this much quiet time following local edits
 const CHECKPOINT_MAX = 300_000;  // ... or at the latest this long after the first unsaved edit
+// Bursts are sent as single keystrokes with their timing, so others can replay them as typed.
+// Larger or longer bursts (a big edit, everything typed while offline) are sent merged, in one step.
+const MAX_STEPS = 100;           // the server accepts at most this many per POST
+const MAX_REPLAY_SPAN = 3_000;   // ms; the server accepts offsets up to 5000
+const MAX_REPLAY_LAG = 500;      // ms; when replays fall further behind than this, catch up at once
 
 export class PadSync extends EventTarget {
     /**
@@ -36,8 +41,9 @@ export class PadSync extends EventTarget {
         this.loaded = false;
         this.liveQueue = [];
 
-        this.pending = [];
+        this.pending = [];       // local updates not yet sent: {update, at}
         this.sendTimer = null;
+        this.replayEnd = new Map(); // per remote tab: when its last scheduled step will be applied
         this.sending = false;
         this.retryDelay = 1000;
 
@@ -46,7 +52,7 @@ export class PadSync extends EventTarget {
 
         this.doc.on('update', (update, origin) => {
             if (origin === REMOTE || !this.canWrite) return;
-            this.pending.push(update);
+            this.pending.push({ update, at: performance.now() });
             this.dirtySince ??= Date.now();
             this.scheduleSend();
             this.scheduleCheckpoint();
@@ -145,7 +151,7 @@ export class PadSync extends EventTarget {
     handle(msg) {
         switch (msg.type) {
             case 'update':
-                if (msg.client !== clientId) Y.applyUpdate(this.doc, fromBase64(msg.data), REMOTE);
+                if (msg.client !== clientId) this.replay(msg.client, msg.steps);
                 break;
             case 'update-ref': // too large for nchan, fetch it
                 if (msg.client !== clientId) this.catchUp();
@@ -173,6 +179,24 @@ export class PadSync extends EventTarget {
         this.events?.close();
     }
 
+    /**
+     * Applies another tab's keystrokes with their original timing, so the text appears as it was typed
+     * instead of in jumps. This only changes when the steps are applied: Yjs merges them the same way
+     * in any order, and a catch-up load that brings the same updates earlier is harmless.
+     */
+    replay(client, steps) {
+        const now = performance.now();
+        let start = Math.max(now, this.replayEnd.get(client) ?? 0);
+        if (start - now > MAX_REPLAY_LAG) start = now; // fallen behind: don't let the delay grow
+        for (const step of steps) {
+            const update = fromBase64(step.u);
+            const at = start + step.t;
+            if (at - now < 4) Y.applyUpdate(this.doc, update, REMOTE);
+            else setTimeout(() => Y.applyUpdate(this.doc, update, REMOTE), at - now);
+        }
+        this.replayEnd.set(client, start + steps[steps.length - 1].t);
+    }
+
     scheduleSend() {
         if (this.sendTimer || this.sending) return;
         this.setStatus('sending');
@@ -187,12 +211,13 @@ export class PadSync extends EventTarget {
         this.sending = true;
         const batch = this.pending;
         this.pending = [];
+        const first = batch[0].at;
+        const span = batch[batch.length - 1].at - first;
+        const steps = batch.length > MAX_STEPS || span > MAX_REPLAY_SPAN
+            ? [{ t: 0, u: toBase64(Y.mergeUpdates(batch.map((p) => p.update))) }]
+            : batch.map((p) => ({ t: Math.round(p.at - first), u: toBase64(p.update) }));
         try {
-            await api(`/api/pads/${this.padId}/updates`, {
-                method: 'POST',
-                body: Y.mergeUpdates(batch),
-                headers: { 'Content-Type': 'application/octet-stream' },
-            });
+            await api(`/api/pads/${this.padId}/updates`, { method: 'POST', json: { steps } });
             this.retryDelay = 1000;
             this.sending = false;
             if (this.pending.length) this.scheduleSend();

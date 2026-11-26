@@ -72,14 +72,35 @@ final class PadStore
     /** Stores one Yjs update and returns its sequence number. */
     public function appendUpdate(string $id, string $data, int $now): int
     {
-        $stmt = $this->db->prepare('INSERT INTO updates (pad_id, data, created_at) VALUES (?, ?, ?)');
-        $stmt->bindValue(1, $id);
-        $stmt->bindValue(2, $data, PDO::PARAM_LOB);
-        $stmt->bindValue(3, $now, PDO::PARAM_INT);
-        $stmt->execute();
-        $seq = (int) $this->db->lastInsertId();
-        $this->db->prepare('UPDATE pads SET updated_at = ? WHERE id = ?')->execute([$now, $id]);
-        return $seq;
+        return $this->appendUpdates($id, [$data], $now)[0];
+    }
+
+    /**
+     * Stores several Yjs updates (one per keystroke of a burst) in one transaction.
+     *
+     * @param non-empty-list<string> $updates
+     * @return non-empty-list<int> their sequence numbers, in order
+     */
+    public function appendUpdates(string $id, array $updates, int $now): array
+    {
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            $stmt = $this->db->prepare('INSERT INTO updates (pad_id, data, created_at) VALUES (?, ?, ?)');
+            $seqs = [];
+            foreach ($updates as $data) {
+                $stmt->bindValue(1, $id);
+                $stmt->bindValue(2, $data, PDO::PARAM_LOB);
+                $stmt->bindValue(3, $now, PDO::PARAM_INT);
+                $stmt->execute();
+                $seqs[] = (int) $this->db->lastInsertId();
+            }
+            $this->db->prepare('UPDATE pads SET updated_at = ? WHERE id = ?')->execute([$now, $id]);
+            $this->db->exec('COMMIT');
+            return $seqs;
+        } catch (\Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
     }
 
     /**
