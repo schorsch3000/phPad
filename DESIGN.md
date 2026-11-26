@@ -103,12 +103,12 @@ phPad uses three sibling folders, with the same names in the repo and on the ser
 - With this layout no configuration is needed: the defaults are `../app` and `../app_data` relative to the webroot. `PHPAD_APP_DIR` and `PHPAD_DATA_DIR` in the PHP-FPM pool override them. The CLI scripts default to `app_data/` next to `app/`.
 - Everything that changes at runtime, or that is secret, lives in `app_data/`. The config is there too, so a deploy can never overwrite passwords.
 - The database schema is migrated automatically: on the first request after a deploy (guarded by a lock), or with `app/bin/migrate`. Migrations only ever add; they never drop data.
-- The deploy script (`dev/deploy`) rsyncs `app/` and then `htdocs/` (with `--delete`) into `DEPLOY_DIR` from `dev/deploy.env` (not committed). It only ever writes to `DEPLOY_DIR/htdocs` and `DEPLOY_DIR/app`.
+- The deploy script (`dev/deploy`, also `make deploy`) builds the frontend, then rsyncs `app/` and then `htdocs/` (with `--delete`) into `DEPLOY_DIR` from `dev/deploy.env` (not committed). It only ever writes to `DEPLOY_DIR/htdocs` and `DEPLOY_DIR/app`.
 
 Repo layout:
 
 ```
-htdocs/            webroot: index.php, assets/ (esbuild output, committed)
+htdocs/            webroot: index.php, assets/ (esbuild output, gitignored, built by make)
 app/
   src/             PHP classes (App with the route table, Config, Auth, Db, PadStore, ..., Nchan.php)
   bin/             CLI: init-config, hash-password, migrate, cleanup
@@ -235,7 +235,7 @@ Housekeeping:
 ## Development and testing
 
 - **PHP:** PHPUnit and PHPStan as Composer _dev_ dependencies. There are still no runtime dependencies, and `vendor/` is never deployed.
-- **Frontend:** npm + esbuild. `npm run build` writes to `htdocs/assets/`, and CI fails if the committed build differs from a fresh one.
+- **Frontend:** npm + esbuild. `make build` writes to `htdocs/assets/`, which is not in git. `make up`, `make test-e2e` and `make deploy` build it first, so the server needs no Node; the deploying machine does.
     - Every built file name carries a content hash, so nginx serves `/assets/` with a one-year `immutable` cache. `assets/manifest.json` names the current entry script and stylesheet for the PHP page shell.
     - The start page loads about 10 KB of JavaScript. The editor and presentation views are separate chunks; the start page preloads the editor chunk when the browser is idle.
     - A tab still running an older build may request a chunk that a deploy removed. It then reloads once to get the current build.
@@ -256,7 +256,7 @@ Housekeeping:
     - admin list and delete
 - **CI (GitHub Actions)** on `schorsch3000/phpad` (the repo does not exist yet; the current remote is `ssh://soft/phPad`), one workflow:
     - `php`: `php -l`, PHPStan, PHPUnit (PHP 8.4)
-    - `frontend`: `npm ci`, `npm run build`, check that the committed build is unchanged
+    - `frontend`: ESLint, Prettier check, and a build
     - `e2e`: `apt install nginx libnginx-mod-nchan php8.4-fpm`, `dev/up`, `npx playwright install --with-deps chromium`, run the tests, and upload traces when they fail
 - Routing: the production vhost sends unknown paths to `/index.php` via `try_files`, so clean URLs like `/p/{id}` work. The local vhost does the same.
 

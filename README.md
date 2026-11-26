@@ -10,6 +10,7 @@ This README is for the person who installs and runs phPad. Developers should rea
 - **PHP 8.4 with PHP-FPM** and the extensions `pdo_sqlite`, `gd` (with PNG, JPEG, GIF and WebP support), `curl` and `mbstring`.
 - **Optional: APCu.** If the extension is installed and enabled, rate limiting uses it instead of the database.
 - **SSH access with rsync**, for deploying from a checkout of this repository.
+- **On the machine you deploy from:** `make`, Node.js 20+ and npm. The deploy builds the JavaScript and CSS there; the built files are not part of the repository.
 
 No Node.js, Composer or other tools are needed on the server.
 
@@ -39,10 +40,10 @@ cat > dev/deploy.env <<'EOF'
 DEPLOY_HOST=user@server.example.com
 DEPLOY_DIR=/home/user/domains/pad.example.com
 EOF
-dev/deploy
+make deploy
 ```
 
-This copies `htdocs/` and `app/` into `DEPLOY_DIR`. Instead of `dev/deploy.env` you can also set `DEPLOY_HOST` and `DEPLOY_DIR` as environment variables, for example in a direnv `.envrc`. A relative `DEPLOY_DIR` is taken from the remote user's home folder. Without the script, copying the two folders any other way works just as well.
+This builds the frontend (installing the npm packages on first use) and copies `htdocs/` and `app/` into `DEPLOY_DIR`. Instead of `dev/deploy.env` you can also set `DEPLOY_HOST` and `DEPLOY_DIR` as environment variables, for example in a direnv `.envrc`. A relative `DEPLOY_DIR` is taken from the remote user's home folder. Without the script, run `make build` first and then copy the two folders any other way.
 
 ### 2. nginx
 
@@ -187,7 +188,7 @@ Besides normal Markdown, pads support:
 
 ### Updating
 
-Pull the new version and run `dev/deploy` again. Database changes are applied automatically on the first request after the update. `app_data/` is never touched by a deploy.
+Pull the new version and run `make deploy` again. Database changes are applied automatically on the first request after the update. `app_data/` is never touched by a deploy.
 
 ### Backups
 

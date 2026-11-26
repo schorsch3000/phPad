@@ -151,10 +151,13 @@ final readonly class App
     {
         // file names carry a content hash (see frontend/build.mjs); the manifest names the current ones
         $manifest = json_decode((string) @file_get_contents($this->webRoot . '/assets/manifest.json'), true);
-        $assets = [
-            'js' => '/assets/' . (is_array($manifest) && is_string($manifest['js'] ?? null) ? $manifest['js'] : 'missing.js'),
-            'css' => '/assets/' . (is_array($manifest) && is_string($manifest['css'] ?? null) ? $manifest['css'] : 'missing.css'),
-        ];
+        if (!is_array($manifest) || !is_string($manifest['js'] ?? null) || !is_string($manifest['css'] ?? null)) {
+            // the build output is not in git: a checkout needs `make build`, a server needs `make deploy`
+            http_response_code(503);
+            header('Content-Type: text/plain; charset=utf-8');
+            exit("phPad's frontend is not built yet (htdocs/assets/manifest.json is missing).\nRun `make build`, or deploy with `make deploy`.\n");
+        }
+        $assets = ['js' => '/assets/' . $manifest['js'], 'css' => '/assets/' . $manifest['css']];
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");

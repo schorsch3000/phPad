@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Copies htdocs/ and app/ to the server. app_data/ is never touched: this script only ever writes
-# to <DEPLOY_DIR>/htdocs and <DEPLOY_DIR>/app.
+# Builds the frontend, then copies htdocs/ and app/ to the server. app_data/ is never touched: this
+# script only ever writes to <DEPLOY_DIR>/htdocs and <DEPLOY_DIR>/app. Needs Node.js and npm locally.
 #
 # Settings come from the environment (for example a direnv .envrc) or from dev/deploy.env (not committed):
 #   DEPLOY_HOST=user@server
@@ -16,10 +16,8 @@ if [ -f "$ROOT/dev/deploy.env" ]; then
 fi
 : "${DEPLOY_HOST:?not set (environment or dev/deploy.env)}" "${DEPLOY_DIR:?not set (environment or dev/deploy.env)}"
 
-if ! git -C "$ROOT" diff --quiet -- htdocs/assets frontend; then
-    echo "Uncommitted frontend changes. Run 'npm run build' and commit first." >&2
-    exit 1
-fi
+# the built frontend is not in git: build it from the current sources (installs npm packages if needed)
+make -C "$ROOT" --no-print-directory build
 
 # app first: the new htdocs/index.php may need new app code, never the other way round
 rsync -az --delete "$ROOT/app/" "$DEPLOY_HOST:$DEPLOY_DIR/app/"
