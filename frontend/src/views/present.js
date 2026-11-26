@@ -42,34 +42,59 @@ export function presentView(root, me, padId, pid) {
           ]
         : [h('label', { class: 'follow', for: 'follow' }, followBox, 'Follow presenter')];
 
-    root.append(
+    const fullscreenBtn = h(
+        'button',
+        {
+            class: 'icon-btn on-dark',
+            'aria-label': 'Fullscreen (F)',
+            title: 'Fullscreen (F)',
+            onclick: toggleFullscreen,
+        },
+        icon('fullscreen'),
+    );
+    const presentEl = h(
+        'div',
+        { class: 'present' },
+        h('div', { class: 'stage' }, slideEl),
         h(
-            'div',
-            { class: 'present' },
-            h('div', { class: 'stage' }, slideEl),
+            'footer',
+            { class: 'present-foot' },
+            liveLabel,
             h(
-                'footer',
-                { class: 'present-foot' },
-                liveLabel,
+                'div',
+                { class: 'nav' },
                 h(
-                    'div',
-                    { class: 'nav' },
-                    h(
-                        'button',
-                        { class: 'icon-btn on-dark', 'aria-label': 'Previous slide', onclick: () => go(current - 1) },
-                        icon('prev'),
-                    ),
-                    counter,
-                    h(
-                        'button',
-                        { class: 'icon-btn on-dark', 'aria-label': 'Next slide', onclick: () => go(current + 1) },
-                        icon('next'),
-                    ),
+                    'button',
+                    { class: 'icon-btn on-dark', 'aria-label': 'Previous slide', onclick: () => go(current - 1) },
+                    icon('prev'),
                 ),
-                h('div', { class: 'row-8' }, controls),
+                counter,
+                h(
+                    'button',
+                    { class: 'icon-btn on-dark', 'aria-label': 'Next slide', onclick: () => go(current + 1) },
+                    icon('next'),
+                ),
             ),
+            h('div', { class: 'row-8' }, controls, fullscreenBtn),
         ),
     );
+    root.append(presentEl);
+
+    function toggleFullscreen() {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+
+    // the controls fade out while the mouse rests, so the slide gets the whole screen
+    let idleTimer = 0;
+    function wake() {
+        presentEl.classList.remove('idle');
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => presentEl.classList.add('idle'), 2500);
+    }
+    for (const type of ['mousemove', 'pointerdown', 'touchstart'])
+        presentEl.addEventListener(type, wake, { passive: true });
+    wake();
 
     function renderSlide() {
         current = Math.max(0, Math.min(current, slides.length - 1));
@@ -108,6 +133,7 @@ export function presentView(root, me, padId, pid) {
         else if (['ArrowLeft', 'PageUp'].includes(e.key)) go(current - 1);
         else if (e.key === 'Home') go(0);
         else if (e.key === 'End') go(slides.length - 1);
+        else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
         else return;
         e.preventDefault();
     }
@@ -235,6 +261,8 @@ export function presentView(root, me, padId, pid) {
     document.title = 'Presentation · phPad';
 
     return () => {
+        clearTimeout(idleTimer);
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         document.removeEventListener('keydown', onKey);
         timers.forEach(clearInterval);
         events?.close();

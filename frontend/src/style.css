@@ -1138,38 +1138,42 @@ button.avatar {
 /* --- presentation ---------------------------------------------------------- */
 
 .present {
-    display: flex;
-    flex-direction: column;
+    position: relative;
     height: 100%;
+    overflow: hidden;
     background: var(--stage);
     color: #fafafa;
+    /* the largest 16:9 slide that fits the window, with a thin margin; text scales with it */
+    --gap: 1.5vmin;
+    --slide-w: min(calc(100vw - 2 * var(--gap)), calc((100dvh - 2 * var(--gap)) * 16 / 9));
+}
+.present.idle {
+    cursor: none;
 }
 .stage {
-    flex: 1 1 auto;
+    position: absolute;
+    inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 32px 24px;
-    min-height: 0;
 }
 .slide {
-    width: min(100%, calc((100vh - 140px) * 16 / 9));
-    max-width: 1280px;
+    width: var(--slide-w);
     aspect-ratio: 16 / 9;
     /* safe: a slide with too much content starts at the top and scrolls instead of being cut off above */
     display: flex;
     flex-direction: column;
     justify-content: safe center;
-    gap: 12px;
+    gap: 0.5em;
     overflow: auto;
-    padding: 5% 7%;
-    border-radius: 12px;
+    padding: calc(var(--slide-w) * 0.04) calc(var(--slide-w) * 0.055);
+    border-radius: calc(var(--slide-w) * 0.008);
     background: var(--slide-bg);
     color: var(--slide-fg);
-    font-size: clamp(14px, 2.1vw, 28px);
+    font-size: calc(var(--slide-w) * 0.026);
 }
 .slide.markdown {
-    max-width: 1280px;
+    max-width: none;
     color: var(--slide-fg);
 }
 .slide h1 {
@@ -1184,16 +1188,27 @@ button.avatar {
     font-size: 1.3em;
 }
 .slide img {
-    max-height: 60vh;
+    max-height: calc(var(--slide-w) * 9 / 16 * 0.7);
     object-fit: contain;
 }
+/* controls float over the slide and fade out while the mouse rests; hovering or focusing them keeps them */
 .present-foot {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 16px;
-    padding: 10px 24px;
-    border-top: 1px solid #3f3f46;
+    padding: 8px 20px;
+    background: rgba(9, 9, 11, 0.82);
+    backdrop-filter: blur(6px);
+    transition: opacity 0.25s;
+}
+.present.idle .present-foot:not(:hover, :focus-within) {
+    opacity: 0;
+    pointer-events: none;
 }
 .live {
     display: inline-flex;

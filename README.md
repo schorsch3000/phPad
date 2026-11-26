@@ -166,7 +166,7 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 - There is no public list of pads. Whoever has a pad's link can open it, as far as `access` allows. Each browser remembers the pads it has opened on the start page.
 - **Admins** see an "Admin" menu with "All pads" (a list with a refresh button) and "Delete this pad". Deleting removes the pad with its history and images, and cannot be undone. People who have the pad open see that it was deleted.
 - **History:** a version is saved about a minute after someone stops typing. "History" in the toolbar shows the versions; restoring one is itself saved as a version, so it can be undone.
-- **Presenting:** "Present" starts a presentation of the pad, with slides separated by a line containing only `---`. The presenter copies the viewer link for the audience. Viewers follow along and can browse on their own; the "Follow presenter" checkbox brings them back. The presentation ends with "End presentation", or about 30 seconds after the presenter closes the tab.
+- **Presenting:** "Present" starts a presentation of the pad, with slides separated by a line containing only `---`. The presenter copies the viewer link for the audience. The controls fade out while the mouse rests; `F` switches to fullscreen, and the arrow keys or Space change slides. Viewers follow along and can browse on their own; the "Follow presenter" checkbox brings them back. The presentation ends with "End presentation", or about 30 seconds after the presenter closes the tab.
 
 ### What people can write
 
