@@ -90,3 +90,13 @@ export function setPresenterToken(pid, token) {
         // without storage the presenter loses control on reload
     }
 }
+
+/** The user's code color scheme, or '' for the server default. */
+export function getCodeTheme() {
+    const theme = read('phpad.codeTheme', '');
+    return typeof theme === 'string' ? theme : '';
+}
+
+export function setCodeTheme(theme) {
+    write('phpad.codeTheme', theme);
+}

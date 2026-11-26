@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter/wght.css';
 import './style.css';
 import { loadMe } from './api.js';
+import { applyCodeTheme } from './theme.js';
 import { h } from './dom.js';
 import { homeView } from './views/home.js';
 import { joinDialog } from './views/join.js';
@@ -37,6 +38,7 @@ async function render() {
     let me;
     try {
         me = await loadMe();
+        applyCodeTheme(me.code_theme);
     } catch {
         app.append(
             h('main', { class: 'center-page' }, h('p', {}, 'phPad could not reach the server. Reload to try again.')),

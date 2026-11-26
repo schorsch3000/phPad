@@ -22,6 +22,7 @@ $config = [
     'passwords' => ['user' => [], 'admin' => []],
     'uploads' => ['mode' => 'off', 'ttl_days' => 30, 'max_bytes' => 5000000],
     'history' => ['keep_all_days' => 7, 'daily_days' => 30, 'weekly_days' => 365],
+    'code_theme' => 'dracula',
 ];
 file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 chmod($file, 0600);

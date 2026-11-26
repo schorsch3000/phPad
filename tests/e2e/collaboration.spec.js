@@ -209,3 +209,35 @@ test('extended Markdown renders: tables, task lists, footnotes, callouts and mor
     await expect(alice.page).toHaveURL(/#fn1$/);
     await expect(alice.page.locator('.cm-editor[data-marker="same"]')).toHaveCount(1);
 });
+
+test('code colors: Dracula by default, configurable on the server, and each person can choose their own', async ({
+    browser,
+}) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    const path = await createPad(alice.page);
+    await alice.page.evaluate(() => window.phpadSync.text.insert(0, '```js\nconst a = 1;\n```\n'));
+    const keyword = alice.page.locator('.preview-pane .hljs-keyword');
+    const theme = () => alice.page.evaluate(() => document.documentElement.dataset.codeTheme);
+    const keywordColor = () => keyword.evaluate((el) => getComputedStyle(el).color);
+
+    expect(await theme()).toBe('dracula');
+    const draculaColor = await keywordColor();
+
+    // the server default changes everybody who has not chosen their own
+    writeConfig({ code_theme: 'nord' });
+    await alice.page.reload();
+    expect(await theme()).toBe('nord');
+    await expect(alice.page.getByLabel('Code colors')).toHaveValue('');
+    expect(await keywordColor()).not.toBe(draculaColor);
+
+    // an own choice applies at once, and wins over the server default, also after a reload
+    await alice.page.getByLabel('Code colors').selectOption('github');
+    expect(await theme()).toBe('github');
+    await alice.page.goto(path);
+    expect(await theme()).toBe('github');
+
+    // back to the server default
+    await alice.page.getByLabel('Code colors').selectOption('');
+    expect(await theme()).toBe('nord');
+});

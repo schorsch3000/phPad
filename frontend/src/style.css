@@ -21,13 +21,6 @@
     --selection: rgba(29, 78, 216, 0.18);
     --code-bg: #f4f4f5;
     --code-fg: #9a3412;
-    --tok-keyword: #cf222e;
-    --tok-string: #0a3069;
-    --tok-comment: #6e7781;
-    --tok-number: #0550ae;
-    --tok-function: #8250df;
-    --tok-type: #953800;
-    --tok-attr: #0550ae;
     --mark-bg: #fef08a;
     --callout-info: #1d4ed8;
     --callout-success: #15803d;
@@ -65,13 +58,6 @@
         --selection: rgba(147, 197, 253, 0.25);
         --code-bg: #27272a;
         --code-fg: #fdba74;
-        --tok-keyword: #ff7b72;
-        --tok-string: #a5d6ff;
-        --tok-comment: #8b949e;
-        --tok-number: #79c0ff;
-        --tok-function: #d2a8ff;
-        --tok-type: #ffa657;
-        --tok-attr: #79c0ff;
         --mark-bg: #854d0e;
         --callout-info: #60a5fa;
         --callout-success: #4ade80;
@@ -82,6 +68,142 @@
         --slide-bg: #27272a;
         --slide-fg: #fafafa;
         --stage: #09090b;
+    }
+}
+
+/* --- code color schemes ----------------------------------------------------------------------
+ * One set of token colors per scheme, light and dark. <html data-code-theme="…"> selects the scheme
+ * (the user's choice, else the server's code_theme); without the attribute Dracula applies.
+ * Shared by the preview (highlight.js classes below) and the editor (HighlightStyle in editor.js).
+ * Keep the names in sync with Config::CODE_THEMES and frontend/src/theme.js. */
+:root,
+:root[data-code-theme='dracula'] {
+    --tok-keyword: #a3144d;
+    --tok-string: #846e15;
+    --tok-comment: #635d97;
+    --tok-number: #644ac9;
+    --tok-function: #14710a;
+    --tok-type: #036a96;
+    --tok-attr: #a34d14;
+}
+:root[data-code-theme='github'] {
+    --tok-keyword: #cf222e;
+    --tok-string: #0a3069;
+    --tok-comment: #6e7781;
+    --tok-number: #0550ae;
+    --tok-function: #8250df;
+    --tok-type: #953800;
+    --tok-attr: #0550ae;
+}
+:root[data-code-theme='one'] {
+    --tok-keyword: #a626a4;
+    --tok-string: #50a14f;
+    --tok-comment: #6a6b73;
+    --tok-number: #986801;
+    --tok-function: #4078f2;
+    --tok-type: #a06d00;
+    --tok-attr: #986801;
+}
+:root[data-code-theme='solarized'] {
+    --tok-keyword: #859900;
+    --tok-string: #2aa198;
+    --tok-comment: #748a8f;
+    --tok-number: #d33682;
+    --tok-function: #268bd2;
+    --tok-type: #b58900;
+    --tok-attr: #cb4b16;
+}
+:root[data-code-theme='nord'] {
+    --tok-keyword: #5e81ac;
+    --tok-string: #5f7f3f;
+    --tok-comment: #6b7589;
+    --tok-number: #8f5c8a;
+    --tok-function: #2e7d8f;
+    --tok-type: #3b7f7a;
+    --tok-attr: #a05a3c;
+}
+:root[data-code-theme='monokai'] {
+    --tok-keyword: #d0144f;
+    --tok-string: #8a7f00;
+    --tok-comment: #75715e;
+    --tok-number: #7b4fd6;
+    --tok-function: #5a8c00;
+    --tok-type: #0f8aa6;
+    --tok-attr: #c4600a;
+}
+:root[data-code-theme='gruvbox'] {
+    --tok-keyword: #9d0006;
+    --tok-string: #79740e;
+    --tok-comment: #7c6f64;
+    --tok-number: #8f3f71;
+    --tok-function: #427b58;
+    --tok-type: #b57614;
+    --tok-attr: #076678;
+}
+@media (prefers-color-scheme: dark) {
+    :root,
+    :root[data-code-theme='dracula'] {
+        --tok-keyword: #ff79c6;
+        --tok-string: #f1fa8c;
+        --tok-comment: #8a95c2;
+        --tok-number: #bd93f9;
+        --tok-function: #50fa7b;
+        --tok-type: #8be9fd;
+        --tok-attr: #ffb86c;
+    }
+    :root[data-code-theme='github'] {
+        --tok-keyword: #ff7b72;
+        --tok-string: #a5d6ff;
+        --tok-comment: #8b949e;
+        --tok-number: #79c0ff;
+        --tok-function: #d2a8ff;
+        --tok-type: #ffa657;
+        --tok-attr: #79c0ff;
+    }
+    :root[data-code-theme='one'] {
+        --tok-keyword: #c678dd;
+        --tok-string: #98c379;
+        --tok-comment: #7f848e;
+        --tok-number: #d19a66;
+        --tok-function: #61afef;
+        --tok-type: #e5c07b;
+        --tok-attr: #d19a66;
+    }
+    :root[data-code-theme='solarized'] {
+        --tok-keyword: #9ab000;
+        --tok-string: #2fb8ad;
+        --tok-comment: #7b8f94;
+        --tok-number: #e8559b;
+        --tok-function: #3b9be0;
+        --tok-type: #cfa000;
+        --tok-attr: #e5622a;
+    }
+    :root[data-code-theme='nord'] {
+        --tok-keyword: #81a1c1;
+        --tok-string: #a3be8c;
+        --tok-comment: #7b88a1;
+        --tok-number: #b48ead;
+        --tok-function: #88c0d0;
+        --tok-type: #8fbcbb;
+        --tok-attr: #d08770;
+    }
+    :root[data-code-theme='monokai'] {
+        --tok-keyword: #f92672;
+        --tok-string: #e6db74;
+        --tok-comment: #908b75;
+        --tok-number: #ae81ff;
+        --tok-function: #a6e22e;
+        --tok-type: #66d9ef;
+        --tok-attr: #fd971f;
+    }
+    :root[data-code-theme='gruvbox'] {
+        --tok-keyword: #fb4934;
+        --tok-string: #b8bb26;
+        --tok-comment: #a89984;
+        --tok-number: #d3869b;
+        --tok-function: #8ec07c;
+        --tok-type: #fabd2f;
+        --tok-attr: #83a598;
     }
 }
 
@@ -629,6 +751,21 @@ button.avatar {
     padding: 5px 16px;
     border-top: 1px solid var(--border);
     color: var(--muted);
+    font-size: 12px;
+}
+.mini-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.mini-select {
+    height: 24px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
     font-size: 12px;
 }
 .status {

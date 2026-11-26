@@ -175,6 +175,7 @@ final readonly class App
             'can_write' => $this->auth->canWrite($this->role),
             'csrf' => $this->auth->csrfToken($this->cookie, $this->now),
             'uploads' => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
+            'code_theme' => $this->config->codeTheme,
         ]);
     }
 

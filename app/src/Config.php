@@ -17,6 +17,11 @@ final readonly class Config
     public const string UPLOADS_EXPIRE = 'expire';
 
     /**
+     * Color schemes for code highlighting (defined in frontend/src/style.css). Users can override the default.
+     */
+    public const array CODE_THEMES = ['dracula', 'github', 'one', 'solarized', 'nord', 'monokai', 'gruvbox'];
+
+    /**
      * @param array<string, list<string>> $passwords role => password hashes
      */
     private function __construct(
@@ -30,6 +35,7 @@ final readonly class Config
         public int $dailyDays,
         public int $weeklyDays,
         public bool $rateLimits,
+        public string $codeTheme,
     ) {}
 
     public static function load(string $file): self
@@ -82,6 +88,11 @@ final readonly class Config
 
         $history = $data['history'] ?? [];
 
+        $codeTheme = $data['code_theme'] ?? 'dracula';
+        if (!in_array($codeTheme, self::CODE_THEMES, true)) {
+            throw new \RuntimeException('config: "code_theme" must be one of ' . implode(', ', self::CODE_THEMES));
+        }
+
         $rateLimits = $data['rate_limits'] ?? true;
         if (!is_bool($rateLimits)) {
             throw new \RuntimeException('config: "rate_limits" must be true or false');
@@ -98,6 +109,7 @@ final readonly class Config
             self::positiveInt($history, 'daily_days', 30, 'history'),
             self::positiveInt($history, 'weekly_days', 365, 'history'),
             $rateLimits,
+            $codeTheme,
         );
     }
 

@@ -3,10 +3,20 @@
 import { api, loadMe } from '../api.js';
 import { h, icon, menuButton, timeAgo, toast } from '../dom.js';
 import { createEditor, insertAtCursor } from '../editor.js';
-import { getColor, getName, getView, rememberPad, setPresenterToken, setView } from '../local.js';
+import {
+    getCodeTheme,
+    getColor,
+    getName,
+    getView,
+    rememberPad,
+    setCodeTheme,
+    setPresenterToken,
+    setView,
+} from '../local.js';
 import { navigate } from '../router.js';
 import { renderInto } from '../markdown.js';
 import { PadSync } from '../sync.js';
+import { applyCodeTheme, CODE_THEMES, serverCodeTheme } from '../theme.js';
 import { adminPadsDialog, deletePad } from './admin.js';
 import { historyDrawer } from './history.js';
 import { joinDialog, nameDialog } from './join.js';
@@ -16,6 +26,22 @@ const ACCESS_LABEL = {
     'public-read': 'Public read, login to edit',
     private: 'Private',
 };
+
+/** "Code colors" select in the status bar: the user's own scheme, or the server default. */
+function codeThemePicker() {
+    const select = h(
+        'select',
+        { id: 'code-theme', class: 'mini-select' },
+        h('option', { value: '' }, `Server default (${CODE_THEMES[serverCodeTheme()]})`),
+        Object.entries(CODE_THEMES).map(([id, label]) => h('option', { value: id }, label)),
+    );
+    select.value = CODE_THEMES[getCodeTheme()] ? getCodeTheme() : '';
+    select.addEventListener('change', () => {
+        setCodeTheme(select.value);
+        applyCodeTheme();
+    });
+    return h('label', { class: 'mini-field', for: 'code-theme' }, 'Code colors', select);
+}
 
 /** Same rule as the server: the first level-1 heading. */
 function titleOf(text) {
@@ -149,6 +175,7 @@ export function padView(root, me, padId) {
             onlineEl,
             h('span', {}, ACCESS_LABEL[me.access] + (canWrite ? '' : ' · read only')),
             checkpointEl,
+            codeThemePicker(),
         );
 
         // --- preview
