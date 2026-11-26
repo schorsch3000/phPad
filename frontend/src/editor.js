@@ -18,7 +18,7 @@ import { defaultKeymap, indentWithTab } from '@codemirror/commands';
 import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
-import { markdown } from '@codemirror/lang-markdown';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data'; // each language's parser loads only when a code block uses it
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 
@@ -90,7 +90,7 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 highlightActiveLine(),
                 highlightSelectionMatches(),
                 keymap.of([...yUndoManagerKeymap, ...defaultKeymap, ...searchKeymap, indentWithTab]),
-                markdown({ codeLanguages: languages }),
+                markdown({ base: markdownLanguage, codeLanguages: languages }), // GitHub flavour: tables, ~~strike~~, task lists
                 EditorView.lineWrapping,
                 yCollab(sync.text, sync.awareness, { undoManager }),
                 EditorState.readOnly.of(readOnly),

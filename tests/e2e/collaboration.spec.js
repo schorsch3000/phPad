@@ -155,3 +155,57 @@ test('remote typing is replayed keystroke by keystroke, not in jumps', async ({ 
     // replayed, they keep roughly the 30 ms rhythm they were typed with
     expect(gaps.filter((g) => g >= 15).length).toBeGreaterThanOrEqual(7);
 });
+
+test('extended Markdown renders: tables, task lists, footnotes, callouts and more', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const text = [
+        '| Name | Qty |',
+        '|------|----:|',
+        '| Tea  |   2 |',
+        '',
+        '- [x] done',
+        '- [ ] open',
+        '',
+        'Water is H~2~O, area is m^2^, this is ==marked== and ~~gone~~ :smile:',
+        '',
+        'With a note[^1].',
+        '',
+        '[^1]: The footnote.',
+        '',
+        'Term',
+        ': Definition',
+        '',
+        '*[HTML]: Hyper Text Markup Language',
+        'Some HTML here.',
+        '',
+        ':::warning Careful',
+        'Inside the box.',
+        ':::',
+        '',
+        '<script>window.hacked = true</script><img src=x onerror="window.hacked = true">',
+    ].join('\n');
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
+
+    const p = alice.page.locator('.preview-pane');
+    await expect(p.locator('table td').first()).toHaveText('Tea');
+    await expect(p.locator('input.task-list-item-checkbox')).toHaveCount(2);
+    await expect(p.locator('input.task-list-item-checkbox').first()).toBeChecked();
+    await expect(p.locator('sub')).toHaveText('2');
+    await expect(p.locator('sup', { hasText: '2' })).toBeVisible();
+    await expect(p.locator('mark')).toHaveText('marked');
+    await expect(p.locator('s')).toHaveText('gone');
+    await expect(p).toContainText('😄');
+    await expect(p.locator('dl dt')).toHaveText('Term');
+    await expect(p.locator('abbr[title="Hyper Text Markup Language"]')).toHaveText('HTML');
+    await expect(p.locator('.callout-warning .callout-title')).toHaveText('Careful');
+    await expect(p.locator('.footnotes')).toContainText('The footnote.');
+    expect(await alice.page.evaluate(() => window.hacked)).toBeUndefined();
+
+    // jumping to the footnote is an in-page link: it must not rebuild the pad view
+    await alice.page.evaluate(() => (document.querySelector('.cm-editor').dataset.marker = 'same'));
+    await p.locator('.footnote-ref a').click();
+    await expect(alice.page).toHaveURL(/#fn1$/);
+    await expect(alice.page.locator('.cm-editor[data-marker="same"]')).toHaveCount(1);
+});

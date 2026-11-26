@@ -4,6 +4,15 @@
 import MarkdownIt from 'markdown-it';
 import DOMPurify from 'dompurify';
 import hljs from 'highlight.js/lib/common'; // ~35 common languages; colors come from style.css
+import abbr from 'markdown-it-abbr';
+import container from 'markdown-it-container';
+import deflist from 'markdown-it-deflist';
+import { full as emoji } from 'markdown-it-emoji';
+import footnote from 'markdown-it-footnote';
+import mark from 'markdown-it-mark';
+import sub from 'markdown-it-sub';
+import sup from 'markdown-it-sup';
+import taskLists from 'markdown-it-task-lists';
 
 const md = new MarkdownIt({
     html: true,
@@ -20,6 +29,28 @@ const md = new MarkdownIt({
         }
     },
 });
+
+// Extensions beyond CommonMark. Tables and ~~strikethrough~~ are built into markdown-it.
+md.use(footnote) // text[^1] ... [^1]: note
+    .use(mark) // ==marked==
+    .use(sub) // H~2~O
+    .use(sup) // x^2^
+    .use(deflist) // term, then ": definition"
+    .use(abbr) // *[HTML]: Hyper Text Markup Language
+    .use(emoji) // :smile:
+    .use(taskLists, { label: true }); // - [ ] todo / - [x] done (read-only checkboxes)
+
+// :::info / :::success / :::warning / :::danger boxes, optionally with a title after the name
+for (const kind of ['info', 'success', 'warning', 'danger']) {
+    md.use(container, kind, {
+        render(tokens, idx) {
+            const token = tokens[idx];
+            if (token.nesting !== 1) return '</div>\n';
+            const title = token.info.trim().slice(kind.length).trim();
+            return `<div class="callout callout-${kind}">${title ? `<p class="callout-title">${md.utils.escapeHtml(title)}</p>` : ''}\n`;
+        },
+    });
+}
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A' && /^https?:/i.test(node.getAttribute('href') || '')) {

@@ -26,7 +26,10 @@ const loadPresent = () => load(() => import('./views/present.js'));
 /** Each view returns a cleanup function that is called before the next view renders. */
 let cleanup = () => {};
 
+let renderedPath = null;
+
 async function render() {
+    renderedPath = location.pathname;
     cleanup();
     cleanup = () => {};
     app.replaceChildren();
@@ -60,6 +63,9 @@ async function render() {
     }
 }
 
-window.addEventListener('popstate', render);
+// in-page jumps (footnotes, #anchors) also fire popstate; only a new path needs a new view
+window.addEventListener('popstate', () => {
+    if (location.pathname !== renderedPath) render();
+});
 window.addEventListener('phpad:navigate', render);
 render();

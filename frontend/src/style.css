@@ -28,6 +28,11 @@
     --tok-function: #8250df;
     --tok-type: #953800;
     --tok-attr: #0550ae;
+    --mark-bg: #fef08a;
+    --callout-info: #1d4ed8;
+    --callout-success: #15803d;
+    --callout-warning: #b45309;
+    --callout-danger: #b91c1c;
     --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
     --slide-bg: #ffffff;
@@ -67,6 +72,11 @@
         --tok-function: #d2a8ff;
         --tok-type: #ffa657;
         --tok-attr: #79c0ff;
+        --mark-bg: #854d0e;
+        --callout-info: #60a5fa;
+        --callout-success: #4ade80;
+        --callout-warning: #fbbf24;
+        --callout-danger: #f87171;
         --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
         --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
         --slide-bg: #27272a;
@@ -802,6 +812,79 @@ button.avatar {
 .markdown td {
     border: 1px solid var(--border);
     padding: 6px 10px;
+}
+.markdown mark {
+    background: var(--mark-bg);
+    color: inherit;
+    padding: 0 2px;
+    border-radius: 3px;
+}
+.markdown table {
+    border-collapse: collapse;
+}
+.markdown thead th {
+    background: var(--subtle);
+    text-align: left;
+}
+.markdown tbody tr:nth-child(even) {
+    background: var(--surface);
+}
+.markdown .task-list-item {
+    list-style: none;
+}
+.markdown .task-list-item input {
+    margin: 0 6px 0 -20px;
+    vertical-align: -1px;
+    accent-color: var(--callout-success);
+}
+.markdown dt {
+    font-weight: 600;
+    color: var(--text);
+}
+.markdown dd {
+    margin: 0 0 10px 20px;
+}
+.markdown abbr[title] {
+    text-decoration: underline dotted;
+    cursor: help;
+}
+.markdown .footnotes {
+    font-size: 0.9em;
+    color: var(--muted);
+}
+.markdown .footnotes-sep {
+    margin-top: 28px;
+}
+.markdown .footnote-ref a,
+.markdown .footnote-backref {
+    text-decoration: none;
+}
+.markdown .callout {
+    --callout: var(--callout-info);
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--callout) 35%, transparent);
+    border-left-width: 4px;
+    border-left-color: var(--callout);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--callout) 8%, transparent);
+}
+.markdown .callout > :last-child {
+    margin-bottom: 0;
+}
+.markdown .callout-success {
+    --callout: var(--callout-success);
+}
+.markdown .callout-warning {
+    --callout: var(--callout-warning);
+}
+.markdown .callout-danger {
+    --callout: var(--callout-danger);
+}
+.markdown .callout-title {
+    font-weight: 600;
+    color: var(--callout);
+    margin: 0 0 6px;
 }
 .img-missing {
     display: flex;

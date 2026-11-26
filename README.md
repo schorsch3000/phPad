@@ -166,6 +166,24 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 - **History:** a version is saved about a minute after someone stops typing. "History" in the toolbar shows the versions; restoring one is itself saved as a version, so it can be undone.
 - **Presenting:** "Present" starts a presentation of the pad, with slides separated by a line containing only `---`. The presenter copies the viewer link for the audience. Viewers follow along and can browse on their own; the "Follow presenter" checkbox brings them back. The presentation ends with "End presentation", or about 30 seconds after the presenter closes the tab.
 
+### What people can write
+
+Besides normal Markdown, pads support:
+
+| Feature                  | Syntax                                                        |
+| ------------------------ | ------------------------------------------------------------- |
+| Tables                   | `\| Name \| Qty \|`, then `\|---\|---:\|`, then rows          |
+| Task lists               | `- [ ] open`, `- [x] done`                                    |
+| Code with highlighting   | three backticks plus a language, e.g. ` ```php `              |
+| Footnotes                | `text[^1]`, and somewhere `[^1]: the note`                    |
+| Highlight, strikethrough | `==marked==`, `~~gone~~`                                      |
+| Subscript, superscript   | `H~2~O`, `x^2^`                                               |
+| Emoji                    | `:smile:`, `:tada:`                                           |
+| Boxes                    | `:::info Title` … `:::` (also `success`, `warning`, `danger`) |
+| Definition lists         | a term, then a line starting with `: `                        |
+| Abbreviations            | `*[HTML]: Hyper Text Markup Language`                         |
+| Slides                   | a line with only `---` starts a new slide                     |
+
 ### Updating
 
 Pull the new version and run `dev/deploy` again. Database changes are applied automatically on the first request after the update. `app_data/` is never touched by a deploy.
