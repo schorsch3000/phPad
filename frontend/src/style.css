@@ -983,10 +983,20 @@ button.avatar {
 .markdown .task-list-item {
     list-style: none;
 }
-.markdown .task-list-item input {
+.markdown .task-list-item > .task-box:first-child,
+.markdown .task-list-item > p:first-child > .task-box:first-child {
     margin: 0 6px 0 -20px;
-    vertical-align: -1px;
-    accent-color: var(--callout-success);
+}
+.markdown .task-box {
+    width: 15px;
+    height: 15px;
+    margin: 0 4px 0 0;
+    vertical-align: -2px;
+    accent-color: var(--accent-line);
+    cursor: pointer;
+}
+.markdown .task-box:disabled {
+    cursor: default;
 }
 .markdown dt {
     font-weight: 600;

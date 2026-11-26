@@ -14,6 +14,7 @@ import {
     setView,
 } from '../local.js';
 import { navigate } from '../router.js';
+import { findBox } from '../checkboxes.js';
 import { renderInto } from '../markdown.js';
 import { PadSync } from '../sync.js';
 import { applyCodeTheme, CODE_THEMES, serverCodeTheme } from '../theme.js';
@@ -180,11 +181,21 @@ export function padView(root, me, padId) {
         );
 
         // --- preview
+        /** A checkbox in the preview was clicked: flip that "[ ]" / "[x]" in the text, as a normal edit. */
+        function toggleBox(start, end, index, checked) {
+            const pos = findBox(sync.text.toString(), start, end, index);
+            if (pos === -1) return renderPreview(); // the text changed meanwhile; show its current state
+            sync.doc.transact(() => {
+                sync.text.delete(pos, 1);
+                sync.text.insert(pos, checked ? 'x' : ' ');
+            });
+        }
         let previewTimer = null;
         function renderPreview() {
             clearTimeout(previewTimer);
             previewTimer = null;
-            if (main.dataset.view !== 'editor') renderInto(preview, sync.text.toString());
+            if (main.dataset.view !== 'editor')
+                renderInto(preview, sync.text.toString(), canWrite ? { onToggle: toggleBox } : {});
         }
         sync.text.observe(() => {
             if (!previewTimer) previewTimer = setTimeout(renderPreview, 150);

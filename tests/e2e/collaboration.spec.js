@@ -190,8 +190,8 @@ test('extended Markdown renders: tables, task lists, footnotes, callouts and mor
 
     const p = alice.page.locator('.preview-pane');
     await expect(p.locator('table td').first()).toHaveText('Tea');
-    await expect(p.locator('input.task-list-item-checkbox')).toHaveCount(2);
-    await expect(p.locator('input.task-list-item-checkbox').first()).toBeChecked();
+    await expect(p.locator('input.task-box')).toHaveCount(2);
+    await expect(p.locator('input.task-box').first()).toBeChecked();
     await expect(p.locator('sub')).toHaveText('2');
     await expect(p.locator('sup', { hasText: '2' })).toBeVisible();
     await expect(p.locator('mark')).toHaveText('marked');
@@ -240,4 +240,61 @@ test('code colors: Dracula by default, configurable on the server, and each pers
     // back to the server default
     await alice.page.getByLabel('Code colors').selectOption('');
     expect(await theme()).toBe('nord');
+});
+
+test('[ ] and [x] become clickable checkboxes anywhere; clicking flips them in the text for everyone', async ({
+    browser,
+}) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    const text = [
+        '- [ ] list item',
+        '- [x] done item',
+        '',
+        '| Task | Done |',
+        '|------|------|',
+        '| Tea  | [ ]  |',
+        '| Cake | [x]  |',
+        '',
+        'Mid-sentence [ ] box, `[ ] in code`, and a [x](https://example.com) link.',
+        '',
+        '```',
+        '[ ] in a code block',
+        '```',
+        '',
+        'Second [ ] in a paragraph with [ ] two.',
+    ].join('\n');
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
+    await bob.page.goto(path);
+
+    const boxes = alice.page.locator('.preview-pane input.task-box');
+    // 2 list + 2 table + 1 mid-sentence + 2 in the last paragraph; none from code or the link
+    await expect(boxes).toHaveCount(7);
+    await expect(alice.page.locator('.preview-pane li.task-list-item')).toHaveCount(2);
+    await expect(alice.page.locator('.preview-pane a[href="https://example.com"]')).toHaveText('x');
+    await expect(alice.page.locator('.preview-pane code').first()).toHaveText('[ ] in code');
+
+    const source = () => bob.page.evaluate(() => window.phpadSync.text.toString());
+
+    // table cell "Tea": [ ] -> [x], seen by Bob
+    await alice.page.locator('.preview-pane td input.task-box').first().check();
+    await expect.poll(source).toContain('| Tea  | [x]  |');
+    // mid-sentence box; the one in inline code must stay untouched
+    await alice.page.locator('.preview-pane p', { hasText: 'Mid-sentence' }).locator('input.task-box').check();
+    await expect.poll(source).toContain('Mid-sentence [x] box, `[ ] in code`');
+    // the second box of a paragraph with two
+    await alice.page.locator('.preview-pane p', { hasText: 'Second' }).locator('input.task-box').nth(1).check();
+    await expect.poll(source).toContain('Second [ ] in a paragraph with [x] two.');
+    // unchecking a list item
+    await alice.page.locator('.preview-pane li', { hasText: 'done item' }).locator('input.task-box').uncheck();
+    await expect.poll(source).toContain('- [ ] done item');
+    expect(await source()).toContain('[ ] in a code block');
+
+    // people who may only read see the boxes, but cannot click them
+    const reader = await newUser(browser, 'Reader');
+    await reader.page.goto(path);
+    await expect(reader.page.locator('.preview-pane input.task-box').first()).toBeDisabled();
 });

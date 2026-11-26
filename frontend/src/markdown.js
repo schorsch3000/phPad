@@ -12,7 +12,7 @@ import footnote from 'markdown-it-footnote';
 import mark from 'markdown-it-mark';
 import sub from 'markdown-it-sub';
 import sup from 'markdown-it-sup';
-import taskLists from 'markdown-it-task-lists';
+import { checkboxes } from './checkboxes.js';
 
 const md = new MarkdownIt({
     html: true,
@@ -38,7 +38,7 @@ md.use(footnote) // text[^1] ... [^1]: note
     .use(deflist) // term, then ": definition"
     .use(abbr) // *[HTML]: Hyper Text Markup Language
     .use(emoji) // :smile:
-    .use(taskLists, { label: true }); // - [ ] todo / - [x] done (read-only checkboxes)
+    .use(checkboxes); // [ ] and [x] anywhere, see checkboxes.js
 
 // :::info / :::success / :::warning / :::danger boxes, optionally with a title after the name
 for (const kind of ['info', 'success', 'warning', 'danger']) {
@@ -72,9 +72,22 @@ export function splitSlides(text) {
         .filter((s, i, all) => s !== '' || all.length === 1);
 }
 
-/** Puts sanitized HTML into el; images that fail to load (expired uploads) become a placeholder. */
-export function renderInto(el, text) {
+/**
+ * Puts sanitized HTML into el; images that fail to load (expired uploads) become a placeholder.
+ * With onToggle, checkboxes can be clicked: onToggle(start, end, index, checked) gets the box's
+ * position in the source (see checkboxes.js). Without it they are display-only.
+ */
+export function renderInto(el, text, { onToggle } = {}) {
     el.innerHTML = renderMarkdown(text);
+    for (const box of el.querySelectorAll('input.task-box')) {
+        if (!onToggle) {
+            box.disabled = true;
+            continue;
+        }
+        box.addEventListener('change', () =>
+            onToggle(Number(box.dataset.start), Number(box.dataset.end), Number(box.dataset.index), box.checked),
+        );
+    }
     for (const img of el.querySelectorAll('img')) {
         img.addEventListener(
             'error',
