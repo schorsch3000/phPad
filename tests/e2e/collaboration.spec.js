@@ -92,3 +92,24 @@ test('uploads can be switched off', async ({ browser }) => {
     }, path);
     expect(status).toBe(403);
 });
+
+test('code blocks are syntax highlighted in the preview and in the editor', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    await alice.page.evaluate(() => window.phpadSync.text.insert(0, '```js\n// a comment\nconst answer = 42;\n```\n'));
+
+    const preview = alice.page.locator('.preview-pane pre code');
+    await expect(preview.locator('.hljs-keyword')).toHaveText('const');
+    await expect(preview.locator('.hljs-number')).toHaveText('42');
+    await expect(preview.locator('.hljs-comment')).toHaveText('// a comment');
+
+    // in the editor, "const" gets the keyword color once the JavaScript parser has loaded
+    const keyword = alice.page.locator('.cm-line span', { hasText: /^const$/ });
+    await expect(keyword).toHaveCount(1);
+    const colors = await alice.page.evaluate(() => {
+        const span = [...document.querySelectorAll('.cm-line span')].find((s) => s.textContent === 'const');
+        return { token: getComputedStyle(span).color, line: getComputedStyle(span.closest('.cm-line')).color };
+    });
+    expect(colors.token).not.toBe(colors.line);
+});

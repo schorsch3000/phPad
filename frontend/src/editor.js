@@ -12,6 +12,7 @@ import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching } fr
 import { tags as t } from '@lezer/highlight';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { markdown } from '@codemirror/lang-markdown';
+import { languages } from '@codemirror/language-data'; // each language's parser loads only when a code block uses it
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 
 const theme = EditorView.theme({
@@ -38,6 +39,15 @@ const highlight = HighlightStyle.define([
     { tag: t.monospace, color: 'var(--code-fg)' },
     { tag: t.quote, color: 'var(--muted)' },
     { tag: t.list, color: 'var(--text)' },
+    // inside fenced code blocks; the same token colors as the preview (style.css)
+    { tag: [t.keyword, t.operatorKeyword, t.modifier, t.controlKeyword], color: 'var(--tok-keyword)' },
+    { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--tok-string)' },
+    { tag: [t.comment, t.lineComment, t.blockComment, t.docComment], color: 'var(--tok-comment)', fontStyle: 'italic' },
+    { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--tok-number)' },
+    { tag: [t.function(t.variableName), t.function(t.propertyName)], color: 'var(--tok-function)' },
+    { tag: [t.typeName, t.className, t.namespace], color: 'var(--tok-type)' },
+    { tag: [t.propertyName, t.attributeName], color: 'var(--tok-attr)' },
+    { tag: [t.tagName], color: 'var(--tok-keyword)' },
 ]);
 
 /**
@@ -65,7 +75,7 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 highlightActiveLine(),
                 highlightSelectionMatches(),
                 keymap.of([...yUndoManagerKeymap, ...defaultKeymap, ...searchKeymap, indentWithTab]),
-                markdown(),
+                markdown({ codeLanguages: languages }),
                 EditorView.lineWrapping,
                 yCollab(sync.text, sync.awareness, { undoManager }),
                 EditorState.readOnly.of(readOnly),

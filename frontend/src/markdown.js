@@ -3,8 +3,23 @@
 
 import MarkdownIt from 'markdown-it';
 import DOMPurify from 'dompurify';
+import hljs from 'highlight.js/lib/common'; // ~35 common languages; colors come from style.css
 
-const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
+const md = new MarkdownIt({
+    html: true,
+    linkify: true,
+    typographer: true,
+    // ```lang blocks with a known language are highlighted; others stay plain (markdown-it escapes them)
+    highlight(code, lang) {
+        const language = lang && hljs.getLanguage(lang) ? lang : null;
+        if (!language) return '';
+        try {
+            return hljs.highlight(code, { language, ignoreIllegals: true }).value;
+        } catch {
+            return '';
+        }
+    },
+});
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A' && /^https?:/i.test(node.getAttribute('href') || '')) {

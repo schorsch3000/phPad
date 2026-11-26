@@ -74,6 +74,7 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - Your own avatar in the toolbar is a button for changing your display name.
 - Closing a tab with edits that have not reached the server yet asks for confirmation (`beforeunload`).
 - On `pagehide` a tab removes its cursor at once, with a `fetch(..., {keepalive: true})`, which unlike `sendBeacon` can carry the CSRF header. Otherwise other people would see it for up to 30 s. A reload is harmless here: the tab simply rejoins.
+- Code blocks are syntax highlighted: in the preview and slides with highlight.js (its ~35 common languages, ```` ```lang ```` selects one), in the editor with CodeMirror's language parsers, each loaded only when a code block uses that language. Both use the same token colors, with a light and a dark set.
 - Slides are separated by `---`.
 - Starting a presentation creates a presentation ID. The link contains the pad ID and the presentation ID. Everyone who opens that link follows the presenter's current slide.
 - The presenter gets a control token, stored in their browser. Viewers only follow.
