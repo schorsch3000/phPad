@@ -76,7 +76,7 @@ final readonly class Config
             $data = self::readPhp("$dir/" . self::FILE);
         } elseif (is_file("$dir/" . self::LEGACY_FILE)) {
             $data = self::readJson("$dir/" . self::LEGACY_FILE);
-            $warnings[] = 'config: config.json is the old format; convert it with app/bin/convert-config (adds comments for every option)';
+            $warnings[] = 'config: config.json is the old format; convert it with app/bin/rewrite-config (adds comments for every option)';
         } else {
             throw new \RuntimeException("No config file in $dir (create one with app/bin/init-config)");
         }
@@ -85,6 +85,23 @@ final readonly class Config
         }
         $config = self::fromArray($data);
         return $warnings === [] ? $config : $config->withWarnings($warnings);
+    }
+
+    /**
+     * The config file of a data folder on its own (config.php, else the old config.json), without
+     * overrides.json: what app/bin/rewrite-config rewrites.
+     *
+     * @return array{file: string, config: self}
+     */
+    public static function ownFile(string $dir): array
+    {
+        if (is_file("$dir/" . self::FILE)) {
+            return ['file' => "$dir/" . self::FILE, 'config' => self::fromArray(self::readPhp("$dir/" . self::FILE))];
+        }
+        if (is_file("$dir/" . self::LEGACY_FILE)) {
+            return ['file' => "$dir/" . self::LEGACY_FILE, 'config' => self::fromArray(self::readJson("$dir/" . self::LEGACY_FILE))];
+        }
+        throw new \RuntimeException("No config file in $dir (create one with app/bin/init-config)");
     }
 
     /**
@@ -198,7 +215,7 @@ final readonly class Config
     }
 
     /**
-     * config.php with every option, its value and an explanation. Used by init-config and convert-config.
+     * config.php with every option, its value and an explanation. Used by init-config and rewrite-config.
      *
      * @param array<string, mixed> $v as returned by toArray()
      */

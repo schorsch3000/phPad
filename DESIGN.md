@@ -141,7 +141,7 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 
 - It is read on every request (`Config::fromDataDir()`); `opcache_invalidate()` before the `require` makes edits apply at once, also with `opcache.validate_timestamps=0`. A syntax error becomes "config.php line N: …".
 - `overrides.json` next to it is machine-written (the Docker entrypoint, from `PHPAD_*` variables) and wins over `config.php`; password lists are combined. So no tool ever rewrites the commented file.
-- The older `config.json` is still read, with a warning; `app/bin/convert-config` converts it (same values, comments added, old file kept as `config.json.bak`).
+- `app/bin/rewrite-config` rewrites the file from its current values (template formatting, all comments, new options with their defaults), keeping `<file>.bak` and listing settings it could not carry over. It also converts the older `config.json`, which is still read, with a warning.
 - Unknown keys produce warnings (`app/bin/check-config`, and the PHP log on page loads).
 - `rate_limits` (default `true`) switches the per-IP limits off; only the end-to-end tests do that, because all their requests come from one IP.
 

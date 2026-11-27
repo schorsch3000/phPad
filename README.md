@@ -161,7 +161,9 @@ return [
 ];
 ```
 
-**Upgrading from an older version** that used `config.json`: phPad still reads it (and logs a warning). `php app/bin/convert-config` turns it into a commented `config.php` with the same values and keeps the old file as `config.json.bak`.
+**Tidying up:** `php app/bin/rewrite-config` rewrites the file with the current values, every option explained and cleanly formatted, for example after hand edits or when a newer phPad version has added options. The previous file is kept as `config.php.bak`; settings it cannot carry over (unknown or misspelled) are listed.
+
+**Upgrading from an older version** that used `config.json`: phPad still reads it (and logs a warning). The same `php app/bin/rewrite-config` turns it into a commented `config.php` with the same values and keeps the old file as `config.json.bak`.
 
 | Setting             | Meaning                                                                                                                                                                                                                                                                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

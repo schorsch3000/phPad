@@ -1,0 +1,52 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Rewrites the config as config.php: the current values, every option explained, cleanly formatted.
+// Also converts an old config.json. The previous file is kept as <name>.bak. overrides.json (Docker)
+// is not part of it. Usage: app/bin/rewrite-config [data dir]
+
+require __DIR__ . '/../src/bootstrap.php';
+
+use Phpad\Config;
+
+$dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
+
+try {
+    ['file' => $old, 'config' => $config] = Config::ownFile($dir);
+} catch (Throwable $e) {
+    fwrite(STDERR, "ERROR: {$e->getMessage()}\n");
+    exit(1);
+}
+
+$new = "$dir/" . Config::FILE;
+$text = Config::template($config->toArray());
+if ($old === $new && file_get_contents($old) === $text) {
+    echo "$new is already up to date, nothing to do.\n";
+    exit(0);
+}
+
+// settings that cannot be carried over (unknown or misspelled) are listed, and stay in the backup
+foreach ($config->warnings as $warning) {
+    fwrite(STDERR, "not carried over: $warning\n");
+}
+
+$mode = fileperms($old) & 0777;
+$owner = fileowner($old);
+$group = filegroup($old);
+// the backup holds the server secret and password hashes too: same permissions as the original
+$backup = "$old.bak";
+copy($old, $backup);
+chmod($backup, $mode);
+@chown($backup, (int) $owner);
+@chgrp($backup, (int) $group);
+file_put_contents("$new.tmp", $text);
+chmod("$new.tmp", $mode);
+@chown("$new.tmp", (int) $owner);
+@chgrp("$new.tmp", (int) $group);
+rename("$new.tmp", $new);  // atomic: phPad never reads a half-written file
+if ($old !== $new) {
+    unlink($old);
+}
+echo "Rewrote $new (previous file: $backup).\n";

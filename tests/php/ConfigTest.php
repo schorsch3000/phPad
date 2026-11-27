@@ -85,7 +85,7 @@ final class ConfigTest extends TestCase
             file_put_contents("$dir/config.json", json_encode(['access' => 'public', 'server_secret' => str_repeat('x', 32)]));
             $config = Config::fromDataDir($dir);
             self::assertSame('public', $config->access);
-            self::assertStringContainsString('convert-config', $config->warnings[0] ?? '');
+            self::assertStringContainsString('rewrite-config', $config->warnings[0] ?? '');
         } finally {
             $this->removeDir($dir);
         }
