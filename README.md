@@ -87,12 +87,16 @@ env[NCHAN_KEY] = <the publish key of this domain>
 ; only needed if the folders are not next to each other:
 ; env[PHPAD_APP_DIR]  = /path/to/app
 ; env[PHPAD_DATA_DIR] = /path/to/app_data
+; optional, if nginx serves the publish location on a Unix socket (see below):
+; env[NCHAN_PUB_SOCKET] = /run/nchan/pub.sock
 
 php_admin_value[upload_max_filesize] = 20M
 php_admin_value[post_max_size] = 25M
 ```
 
 `NCHAN_KEY` is a secret. Never put it in `config.php` or anywhere in the webroot.
+
+phPad publishes every edit and cursor move to nchan with an HTTP request to `127.0.0.1:8090`, one new TCP connection each. On small machines with a firewall that tracks connections (Docker sets one up), the kernel's table of tracked connections can fill up under load, and live updates then stop for a while. If you run nginx yourself, you can let it serve the publish location on a Unix socket as well and set `NCHAN_PUB_SOCKET`: copy the `server` block of `docker/nchan-pub-socket.conf` into the http level of your nginx config. The Docker image does this already.
 
 ### 4. Create the configuration
 

@@ -49,7 +49,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 **nchan (`app/src/Nchan.php`):**
 
 - `subscribe($channel)` answers with an `X-Accel-Redirect` to the internal `/_nchan_sub/` location and exits. Nothing may be output before it, and the auth check must come first.
-- `publish($channel, $data)` POSTs JSON to `http://127.0.0.1:8090/pub` with the `NCHAN_KEY` env var as `X-Pub-Key`. `lastStatus()`: 201 delivered, 202 stored but nobody listening, 403 wrong key, 400 bad channel name, 0 no connection.
+- `publish($channel, $data)` POSTs JSON to `http://127.0.0.1:8090/pub` (or over the Unix socket in `NCHAN_PUB_SOCKET`, which the Docker image uses) with the `NCHAN_KEY` env var as `X-Pub-Key`. `lastStatus()`: 201 delivered, 202 stored but nobody listening, 403 wrong key, 400 bad channel name, 0 no connection.
 - Channel names are `[A-Za-z0-9_-]{1,200}` and nchan prefixes them with the domain. nchan keeps the last 20 messages per channel for 5 minutes and loses them on restart, so it only delivers; SQLite is the source of truth (store first, then publish).
 
 **Auth (`Auth`):** no sessions. The login cookie is `role.key_id.issued_at.mac`, with the HMAC keyed by `server_secret` and bound to the password hash used to log in. Removing that hash from `config.php` invalidates the cookie. The CSRF token is derived from the cookie MAC. The access level (`public`, `public-read`, `private`) applies to the whole server.

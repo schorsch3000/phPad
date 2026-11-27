@@ -23,6 +23,7 @@ printf '"%s" "phpad";\n' "$NCHAN_KEY" > /etc/nginx/nchan-keys.conf
 # housekeeping (expired images, old presentations, history thinning) every 15 minutes
 (while sleep 900; do su -s /bin/sh www-data -c "php '$APP/bin/cleanup' '$DATA'" || true; done) &
 
+rm -f /run/nchan/pub.sock # left over if the container was stopped hard; nginx creates it anew
 php-fpm8.4 --nodaemonize &
 nginx -g 'daemon off;' &
 wait -n
