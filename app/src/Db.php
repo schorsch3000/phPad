@@ -43,7 +43,20 @@ final class Db
         // A power cut can lose the last commits, which then never reached the other clients either.
         $pdo->exec('PRAGMA synchronous = NORMAL');
         $pdo->exec('PRAGMA foreign_keys = ON');
-        self::migrate($pdo, $migrationsDir);
+        // With APCu, the migration check (glob + SELECT) runs once per database file and migrations folder:
+        // a deploy that adds a migration changes the folder's mtime, a replaced database file its inode.
+        // mtime has whole seconds, so a folder changed within the last two seconds is not trusted yet
+        // (another file may still arrive in the same second).
+        clearstatcache(true, $migrationsDir);
+        $mtime = (int) filemtime($migrationsDir);
+        $apcu = function_exists('apcu_enabled') && apcu_enabled() && $mtime < time() - 1;
+        $key = 'phpad:migrated:' . $file . ':' . (is_file($file) ? fileinode($file) : 0) . ':' . $mtime;
+        if (!$apcu || apcu_fetch($key) !== true) {
+            self::migrate($pdo, $migrationsDir);
+            if ($apcu) {
+                apcu_store($key, true);
+            }
+        }
         return $pdo;
     }
 

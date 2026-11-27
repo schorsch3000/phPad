@@ -104,7 +104,7 @@ php app/bin/init-config            # creates app_data/config.php: every option, 
 php app/bin/hash-password          # asks for a password, prints its hash
 ```
 
-Run `hash-password` once for each password you want, and paste the hashes into `app_data/config.php` (the comments in the file say where; see also the next section). `init-config --admin-password=…` does this in one step. `php app/bin/check-config` shows what phPad reads from the file and warns about misspelled settings (they are ignored otherwise; the warning also goes to the PHP error log). phPad reads the file on every request, so changes take effect immediately without a restart.
+Run `hash-password` once for each password you want, and paste the hashes into `app_data/config.php` (the comments in the file say where; see also the next section). `init-config --admin-password=…` does this in one step. `php app/bin/check-config` shows what phPad reads from the file and warns about misspelled settings (they are ignored otherwise; the warning also goes to the PHP error log). phPad picks up changes without a restart: within 15 seconds when APCu is installed (it caches the config that long), otherwise on the next request.
 
 Make sure the PHP-FPM user can write to `app_data/`. phPad creates the database and the `uploads/` folder there.
 
@@ -144,7 +144,7 @@ Then open http://localhost:8080 and log in with that password. To build the imag
 
 ## Configuration (`app_data/config.php`)
 
-`config.php` is a PHP file that returns an array. `init-config` writes it with **every option, its default and an explanation**, so the file documents itself; the table below is a summary. Edit it with any editor; phPad reads it on every request, so changes apply at once. A syntax error makes phPad answer with an error page and log the line number; `php app/bin/check-config` checks the file and warns about misspelled settings.
+`config.php` is a PHP file that returns an array. `init-config` writes it with **every option, its default and an explanation**, so the file documents itself; the table below is a summary. Edit it with any editor; changes apply without a restart, within 15 seconds (with APCu, phPad caches the config that long; without APCu it reads the file on every request). `PHPAD_CONFIG_CACHE_SECONDS` in the PHP-FPM pool changes the 15 seconds; 0 turns the cache off. A syntax error makes phPad answer with an error page and log the line number; `php app/bin/check-config` checks the file and warns about misspelled settings.
 
 ```php
 return [
@@ -188,7 +188,7 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 
 - **Add a password:** append its hash (from `app/bin/hash-password`) to the list.
 - **Change a password without locking anyone out:** add the new hash and hand out the new password. Remove the old hash once people have switched. Everyone still logged in with the old password is then logged out.
-- **Revoke a leaked password at once:** remove its hash. Every login made with it stops working on the next request, and connections that are already open stop receiving live updates.
+- **Revoke a leaked password at once:** remove its hash. Every login made with it stops working within 15 seconds (the config cache, see above), and connections that are already open stop receiving live updates.
 - **Log out everyone:** set `server_secret` to a new random value, for example from `php -r 'echo bin2hex(random_bytes(32)), "\n";'`.
 
 ### Pads

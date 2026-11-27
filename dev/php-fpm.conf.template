@@ -14,6 +14,8 @@ catch_workers_output = yes
 clear_env = yes
 env[NCHAN_KEY] = @NCHAN_KEY@
 env[PHPAD_DATA_DIR] = @DATA@
+; config edits must apply at once here (tests rewrite config.php); production caches it for 15 s
+env[PHPAD_CONFIG_CACHE_SECONDS] = 0
 php_admin_value[error_log] = @RUN@/php-error.log
 php_admin_flag[log_errors] = on
 php_admin_value[upload_max_filesize] = 20M

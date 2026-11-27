@@ -9,6 +9,7 @@ namespace Phpad;
  */
 final readonly class App
 {
+    private const int CONFIG_CACHE_SECONDS = 15;  // PHPAD_CONFIG_CACHE_SECONDS overrides; see configAndVersion()
     private const int MAX_UPDATE_BYTES = 1_400_000;  // JSON with base64 steps
 
     /**
@@ -49,8 +50,9 @@ final readonly class App
     public static function run(string $webRoot): never
     {
         $dataDir = getenv('PHPAD_DATA_DIR') ?: $webRoot . '/../app_data';
+        $ttl = getenv('PHPAD_CONFIG_CACHE_SECONDS');
         try {
-            $config = Config::fromDataDir($dataDir);
+            [$config, $version] = self::configAndVersion($dataDir, $webRoot, $ttl === false || $ttl === '' ? self::CONFIG_CACHE_SECONDS : (int) $ttl);
             $db = Db::open($dataDir . '/phpad.sqlite', PHPAD_APP_DIR . '/migrations');
         } catch (\Throwable $e) {
             error_log('phpad: ' . $e->getMessage());
@@ -86,9 +88,7 @@ final readonly class App
             });
         }
 
-        // Browsers compare this with the version they loaded and reload when it changes:
-        // every deploy builds a new manifest (with a fresh build id), and the config may have been edited.
-        header('X-Phpad-Version: ' . self::version([$webRoot . '/assets/manifest.json', ...Config::files($dataDir)]));
+        header('X-Phpad-Version: ' . $version);
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -108,6 +108,34 @@ final readonly class App
     }
 
     /** Short fingerprint of the frontend build and the config; never reveals their content. */
+
+    /**
+     * The config and the version fingerprint, from APCu if loaded less than $ttl seconds ago. Reading
+     * config.php means compiling it again (opcache_invalidate, so edits apply), and together with the
+     * fingerprint that was about a fifth of a keystroke's CPU time on a Raspberry Pi. Edits to the
+     * config or a deploy therefore take up to $ttl seconds to apply. Without APCu, or with $ttl 0, every
+     * request reads the files.
+     *
+     * @return array{Config, string}
+     */
+    public static function configAndVersion(string $dataDir, string $webRoot, int $ttl): array
+    {
+        $cache = $ttl > 0 && function_exists('apcu_enabled') && apcu_enabled();
+        $key = "phpad:config:$dataDir:$webRoot";
+        if ($cache) {
+            $hit = apcu_fetch($key, $found);
+            if ($found && is_array($hit) && ($hit[0] ?? null) instanceof Config && is_string($hit[1] ?? null)) {
+                return [$hit[0], $hit[1]];
+            }
+        }
+        // Browsers compare the version with the one they loaded and reload when it changes:
+        // every deploy builds a new manifest (with a fresh build id), and the config may have been edited.
+        $result = [Config::fromDataDir($dataDir), self::version([$webRoot . '/assets/manifest.json', ...Config::files($dataDir)])];
+        if ($cache) {
+            apcu_store($key, $result, $ttl);
+        }
+        return $result;
+    }
 
     /**
      * Short fingerprint of the frontend build and the config files; never reveals their content.

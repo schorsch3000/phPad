@@ -32,9 +32,10 @@ final class CounterTest extends TestCase
         for ($i = 0; $i < 1000; $i++) {
             $allowed += $counter->allow('awareness:1.2.3.4', 300, 60, $now, 10) ? 1 : 0;
         }
-        // about 300 get through (the limit), counted in steps of 10 by about 100 writes instead of 1000
-        self::assertGreaterThan(200, $allowed);
-        self::assertLessThan(400, $allowed);
+        // about 300 get through (the limit), counted in steps of 10 by about 100 writes instead of 1000.
+        // Random: the limit is reached after 30 sampled writes, about 300 ± 52 requests; ±4 sigma here.
+        self::assertGreaterThan(90, $allowed);
+        self::assertLessThan(510, $allowed);
         $stmt = $db->prepare('SELECT value FROM counters');
         $stmt->execute();
         $value = (int) $stmt->fetchColumn();

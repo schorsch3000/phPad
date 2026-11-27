@@ -36,7 +36,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 
 **Three sibling folders**, the same names in the repo and on the server: `htdocs/` (webroot: `index.php` plus built assets), `app/` (PHP, outside the webroot; `PHPAD_APP_DIR` overrides) and `app_data/` (`config.php`, `phpad.sqlite`, `uploads/`; `PHPAD_DATA_DIR` overrides; gitignored). Deployment (`dev/deploy`) replaces `htdocs/` and `app/` and never touches `app_data/`. `README.md` is the operator's guide; keep it in step with config and deployment changes.
 
-**Request flow:** nginx `try_files` sends everything to `htdocs/index.php` → `App::run()` loads the config with `Config::fromDataDir()` (`config.php` plus Docker's `overrides.json`, on every request, so edits apply at once), opens SQLite (running pending migrations from `app/migrations/`), and dispatches through the route table in `App::dispatch()`. Handlers throw `HttpError` for error responses; `Http::json()` sends and exits.
+**Request flow:** nginx `try_files` sends everything to `htdocs/index.php` → `App::run()` loads the config with `Config::fromDataDir()` (`config.php` plus Docker's `overrides.json`; with APCu cached for 15 s by `App::configAndVersion()`, `PHPAD_CONFIG_CACHE_SECONDS=0` in the dev stack so tests see edits at once), opens SQLite (persistent under FPM; running pending migrations from `app/migrations/`, a check APCu remembers per folder mtime), and dispatches through the route table in `App::dispatch()`. Handlers throw `HttpError` for error responses; `Http::json()` sends and exits.
 
 **Live sync:** the server never interprets the document.
 

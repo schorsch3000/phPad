@@ -141,7 +141,8 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 
 `config.php` in the data folder returns an array. `app/bin/init-config` writes it from `Config::template()`: every option with its default and a comment, so the file explains itself (`init-config --admin-password=… --user-password=… --access=… --uploads=…` fills values in).
 
-- It is read on every request (`Config::fromDataDir()`); `opcache_invalidate()` before the `require` makes edits apply at once, also with `opcache.validate_timestamps=0`. A syntax error becomes "config.php line N: …".
+- It is read by `Config::fromDataDir()`; `opcache_invalidate()` before the `require` makes edits apply, also with `opcache.validate_timestamps=0`. A syntax error becomes "config.php line N: …".
+- With APCu, `App::configAndVersion()` keeps the loaded config and the version fingerprint for 15 s (`PHPAD_CONFIG_CACHE_SECONDS`; 0 in the dev stack, where the tests rewrite the config) without looking at the files. Compiling `config.php` again plus the fingerprint cost about a fifth of a keystroke's CPU time on a Raspberry Pi. Config edits, revoked passwords and deploys therefore take up to 15 s to apply.
 - `overrides.json` next to it is machine-written (the Docker entrypoint, from `PHPAD_*` variables) and wins over `config.php`; password lists are combined. So no tool ever rewrites the commented file.
 - `app/bin/rewrite-config` rewrites the file from its current values (template formatting, all comments, new options with their defaults), keeping `<file>.bak` and listing settings it could not carry over. It also converts the older `config.json`, which is still read, with a warning.
 - Unknown keys produce warnings (`app/bin/check-config`, and the PHP log on page loads).
@@ -157,6 +158,8 @@ Under PHP-FPM the connections are persistent, one per worker (`Db::open()`). SQL
 - A shutdown function rolls back a transaction a request left open (a fatal error or the time limit inside `BEGIN`), so the worker's next request does not start inside it while holding the write lock.
 
 CLI scripts and the tests use ordinary connections.
+
+With APCu, the migration check (a `glob()` over `app/migrations/` plus a SELECT) runs once per database file (inode) and migrations folder (mtime) instead of on every request. A deploy that adds a migration changes the folder's mtime; a folder changed within the last two seconds is not trusted yet, because mtime has whole seconds and another file may follow in the same second.
 
 ```sql
 pads          (id TEXT PRIMARY KEY, title TEXT, created_at INT, updated_at INT)
