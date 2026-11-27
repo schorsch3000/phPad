@@ -358,7 +358,8 @@ final readonly class App
     {
         $this->requireRead();
         $this->requirePad($id);
-        $this->rateLimit('awareness', 600, 60);
+        // a typing browser sends up to 4 per second; 3000/min leaves room for ~12 people behind one IP
+        $this->rateLimit('awareness', 3000, 60);
         $data = Http::base64(Http::jsonBody(self::MAX_AWARENESS_BYTES)['data'] ?? null, 'data');
         $this->publisher->publish('pad_' . $id, ['type' => 'awareness', 'data' => base64_encode($data), 'client' => $this->clientId()]);
         Http::json(['ok' => true]);

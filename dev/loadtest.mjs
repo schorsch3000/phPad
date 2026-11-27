@@ -159,9 +159,12 @@ class Person {
         const data = await this.post(`/api/pads/${this.padId}/updates`, { steps }, 'update');
         if (data) this.stage.sent.set(`${this.clientId}:${data.seq}`, sentAt);
         else this.pending = batch.concat(this.pending); // like the browser: keep the edits and send them again
-        // like the browser: the cursor moved, so an awareness update follows
-        const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
-        await this.post(`/api/pads/${this.padId}/awareness`, { data: b64(update) }, 'awareness');
+        // like the browser: the cursor moved, so an awareness update follows, at most every 250 ms
+        if (now() - (this.awarenessAt ?? 0) >= 250) {
+            this.awarenessAt = now();
+            const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
+            await this.post(`/api/pads/${this.padId}/awareness`, { data: b64(update) }, 'awareness');
+        }
     }
 
     /** Bursts of typing (about 8 characters per second) with pauses, one POST per 100 ms batch. */

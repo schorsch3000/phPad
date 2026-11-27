@@ -41,7 +41,7 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - Edits are batched every ~100 ms and sent as one POST. The POST carries the burst as separate keystroke updates with their timing (`{steps: [{t, u}]}`, `t` in ms from the first keystroke). The server stores each step as its own update and publishes the steps; other tabs replay them with the original rhythm, so remote text appears as typed instead of in jumps (cosmetic only: up to ~0.1 s later than an instant apply).
     - Bursts with more than 100 keystrokes or spanning more than 3 s (big edits, everything typed while offline) are sent merged as a single step and appear at once.
     - If replays fall more than 0.5 s behind, the receiver applies at once instead of letting the delay grow.
-- Cursor and presence data is publish-only. It is never stored, and it carries a timestamp so stale data replayed after a reconnect is ignored.
+- Cursor and presence data is publish-only. A browser sends it at most every 250 ms (throttled, always the latest position). It is never stored, and it carries a timestamp so stale data replayed after a reconnect is ignored.
 - Loading a pad: open the `EventSource` first, then load the latest checkpoint plus all newer updates.
 
 ## History
@@ -172,13 +172,13 @@ schema_version(version INT)
 
 APCu is optional. When the extension is installed and enabled for PHP-FPM, rate-limit counters live in APCu. Otherwise they live in the SQLite table `counters`, so the limits work either way. All limits are per client IP, with fixed time windows:
 
-| What                                                              | Limit          |
-| ----------------------------------------------------------------- | -------------- |
-| login attempts                                                    | 10 per 15 min  |
-| new pads                                                          | 60 per hour    |
-| updates from anonymous users (only possible with access `public`) | 600 per minute |
-| cursor/presence messages                                          | 600 per minute |
-| image uploads                                                     | 60 per hour    |
+| What                                                              | Limit                                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------------ |
+| login attempts                                                    | 10 per 15 min                                          |
+| new pads                                                          | 60 per hour                                            |
+| updates from anonymous users (only possible with access `public`) | 600 per minute                                         |
+| cursor/presence messages                                          | 3000 per minute (a browser sends at most 4 per second) |
+| image uploads                                                     | 60 per hour                                            |
 
 Too many requests are answered with `429`. Housekeeping deletes expired counters.
 

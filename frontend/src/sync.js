@@ -11,7 +11,9 @@ import { api, clientId, fromBase64, toBase64 } from './api.js';
 
 const REMOTE = 'remote';
 const SEND_DELAY = 100; // ms to collect keystrokes into one POST
-const AWARENESS_DELAY = 100;
+// Cursor updates are throttled, not debounced: while someone types they go out steadily, at most
+// every 250 ms, and always with the latest position (so a pause never leaves a stale cursor).
+const AWARENESS_INTERVAL = 250;
 const CHECKPOINT_IDLE = 60_000; // checkpoint after this much quiet time following local edits
 const CHECKPOINT_MAX = 300_000; // ... or at the latest this long after the first unsaved edit
 // Bursts are sent as single keystrokes with their timing, so others can replay them as typed.
@@ -59,11 +61,13 @@ export class PadSync extends EventTarget {
         });
 
         this.awarenessTimer = null;
+        this.awarenessSentAt = 0;
         this.awareness.on('update', ({ added, updated, removed }, origin) => {
             if (origin !== 'local') return;
             if (added.length + updated.length + removed.length === 0) return;
-            clearTimeout(this.awarenessTimer);
-            this.awarenessTimer = setTimeout(() => this.sendAwareness(), AWARENESS_DELAY);
+            if (this.awarenessTimer) return; // a send is scheduled; it will carry this change too
+            const wait = Math.max(0, this.awarenessSentAt + AWARENESS_INTERVAL - performance.now());
+            this.awarenessTimer = setTimeout(() => this.sendAwareness(), wait);
         });
         this.awareness.on('change', () => this.emit('presence'));
     }
@@ -106,16 +110,15 @@ export class PadSync extends EventTarget {
     hideCursor() {
         if (this.status === 'deleted' || this.awareness.getLocalState()?.cursor == null) return;
         this.awareness.setLocalStateField('cursor', null);
-        clearTimeout(this.awarenessTimer); // send now: timers in background tabs are throttled
         this.sendAwareness();
     }
 
     /** Tells the others right away that this tab is gone, so its cursor disappears (instead of after 30 s). */
     leave() {
         if (this.status === 'deleted' || !this.awareness.getLocalState()) return;
-        clearTimeout(this.awarenessTimer);
         this.awareness.setLocalState(null);
         clearTimeout(this.awarenessTimer); // setLocalState scheduled a normal send; this one replaces it
+        this.awarenessTimer = null;
         const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
         api(`/api/pads/${this.padId}/awareness`, {
             method: 'POST',
@@ -255,6 +258,9 @@ export class PadSync extends EventTarget {
     }
 
     async sendAwareness() {
+        clearTimeout(this.awarenessTimer);
+        this.awarenessTimer = null;
+        this.awarenessSentAt = performance.now();
         if (this.status === 'deleted' || !this.awareness.getLocalState()) return;
         const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
         try {

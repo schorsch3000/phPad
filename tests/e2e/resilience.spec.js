@@ -143,3 +143,37 @@ test('a deploy or a config change reloads open pages, without losing what was ju
         writeFileSync(manifestFile, original);
     }
 });
+
+test('cursor updates go out at most every 250 ms and end with the final position', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await typeInEditor(alice.page, 'x'.repeat(60));
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toContainText('xxxx');
+    await alice.page.waitForTimeout(500);
+
+    // typing keeps the cursor's (relative) position; moving it is what produces updates
+    let sent = 0;
+    alice.page.on('request', (r) => r.url().endsWith('/awareness') && sent++);
+    const started = Date.now();
+    for (let i = 0; i < 40; i++) {
+        await alice.page.keyboard.press('ArrowLeft');
+        await alice.page.waitForTimeout(40); // 25 moves per second
+    }
+    const seconds = (Date.now() - started) / 1000;
+    await alice.page.waitForTimeout(500);
+    expect(sent).toBeGreaterThan(2);
+    expect(sent).toBeLessThanOrEqual(Math.ceil(seconds * 4) + 2);
+
+    // the last update carries the final position
+    const own = await alice.page.evaluate(() => JSON.stringify(window.phpadSync.awareness.getLocalState().cursor));
+    const seenByBob = () =>
+        bob.page.evaluate(() => {
+            const state = [...window.phpadSync.awareness.getStates().values()].find((s) => s.user?.name === 'Alice');
+            return JSON.stringify(state?.cursor);
+        });
+    await expect.poll(seenByBob).toBe(own);
+});
