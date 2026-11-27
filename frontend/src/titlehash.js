@@ -53,7 +53,13 @@ export function showTitleInUrl(title) {
     const slug = titleSlug(title);
     const path = base + (slug ? `/${encodeURIComponent(slug)}` : '');
     // links from before the title moved into the path had it in the hash: drop that
-    const hash = SECTION.test(decodeURIComponent(location.hash.slice(1))) ? location.hash : '';
+    let section;
+    try {
+        section = SECTION.test(decodeURIComponent(location.hash.slice(1)));
+    } catch {
+        section = false; // a malformed hash (#%E0) is no section either
+    }
+    const hash = section ? location.hash : '';
     if (path === location.pathname && hash === location.hash) return;
     history.replaceState(history.state, '', path + location.search + hash);
 }
