@@ -10,6 +10,7 @@ import { renderInto } from '../markdown.js';
 import { coupleScrolling } from '../scrollsync.js';
 import { PadSync } from '../sync.js';
 import { codeThemePicker } from '../theme.js';
+import { setBusyCheck } from '../version.js';
 import { adminPadsDialog, deletePad } from './admin.js';
 import { historyDrawer } from './history.js';
 import { joinDialog, nameDialog } from './join.js';
@@ -281,6 +282,9 @@ export function padView(root, me, padId) {
         renderStatus();
         renderPresence();
         sync.connect();
+        // an automatic reload (deploy, config change) waits until all edits have reached the server
+        setBusyCheck(() => sync.hasUnsavedChanges());
+        timers.push(() => setBusyCheck(null));
         window.phpadSync = sync; // lets end-to-end tests save a history version without waiting
 
         async function changeName() {

@@ -172,23 +172,23 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 
 The built-in **Markdown guide** (`/help`, linked from the start page and from every pad's toolbar) shows every feature with its source, read-only. In short, besides normal Markdown, pads support:
 
-| Feature                  | Syntax                                                                                                                                                   |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tables                   | `\| Name \| Qty \|`, then `\|---\|---:\|`, then rows                                                                                                     |
-| Checkboxes               | `[ ]` and `[x]` anywhere: in lists (`- [ ] open`), table cells or mid-sentence. People who may edit can click them, which changes the text for everyone. |
-| Code with highlighting   | three backticks plus a language, e.g. ` ```php `. Lines are numbered; ` ```bash=100 ` starts at 100. A button copies the code.                           |
-| Footnotes                | `text[^1]`, and somewhere `[^1]: the note`                                                                                                               |
-| Highlight, strikethrough | `==marked==`, `~~gone~~`                                                                                                                                 |
-| Subscript, superscript   | `H~2~O`, `x^2^`                                                                                                                                          |
-| Emoji                    | `:smile:`, `:tada:`                                                                                                                                      |
-| Boxes                    | `:::info Title` … `:::` (also `success`, `warning`, `danger`)                                                                                            |
-| Definition lists         | a term, then a line starting with `: `                                                                                                                   |
-| Abbreviations            | `*[HTML]: Hyper Text Markup Language`                                                                                                                    |
-| Slides                   | a line with only `---` starts a new slide                                                                                                                |
+| Feature                  | Syntax                                                                                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tables                   | `\| Name \| Qty \|`, then `\|---\|---:\|`, then rows                                                                                                                   |
+| Checkboxes               | `[ ]` and `[x]` anywhere: in lists (`- [ ] open`), table cells or mid-sentence. People who may edit can click them, which changes the text for everyone.               |
+| Code with highlighting   | three backticks plus a language, e.g. ` ```php `. Lines are numbered; ` ```bash=100 ` starts at 100. ` ```bash=0 ` switches the numbers off. A button copies the code. |
+| Footnotes                | `text[^1]`, and somewhere `[^1]: the note`                                                                                                                             |
+| Highlight, strikethrough | `==marked==`, `~~gone~~`                                                                                                                                               |
+| Subscript, superscript   | `H~2~O`, `x^2^`                                                                                                                                                        |
+| Emoji                    | `:smile:`, `:tada:`                                                                                                                                                    |
+| Boxes                    | `:::info Title` … `:::` (also `success`, `warning`, `danger`)                                                                                                          |
+| Definition lists         | a term, then a line starting with `: `                                                                                                                                 |
+| Abbreviations            | `*[HTML]: Hyper Text Markup Language`                                                                                                                                  |
+| Slides                   | a line with only `---` starts a new slide                                                                                                                              |
 
 ### Updating
 
-Pull the new version and run `make deploy` again. Database changes are applied automatically on the first request after the update. `app_data/` is never touched by a deploy.
+Pull the new version and run `make deploy` again. Open browser tabs notice the new version and reload by themselves, after any unsaved typing has been saved; the same happens when `config.json` changes. Database changes are applied automatically on the first request after the update. `app_data/` is never touched by a deploy.
 
 ### Backups
 

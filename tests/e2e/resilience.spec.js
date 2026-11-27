@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import {
     createPad,
     editorText,
@@ -9,6 +10,7 @@ import {
     stopNginx,
     test,
     typeInEditor,
+    writeConfig,
 } from './helpers.js';
 
 test.beforeEach(resetConfig);
@@ -113,4 +115,31 @@ test('switching to another tab hides the cursor but keeps the user online', asyn
     });
     await alice.page.keyboard.press('ArrowLeft');
     await expect(aliceCursor).toBeAttached();
+});
+
+test('a deploy or a config change reloads open pages, without losing what was just typed', async ({ browser }) => {
+    const manifestFile = new URL('../../htdocs/assets/manifest.json', import.meta.url).pathname;
+    const original = readFileSync(manifestFile, 'utf8');
+    try {
+        const alice = await newUser(browser, 'Alice');
+        await login(alice.page, 'user');
+        await createPad(alice.page);
+        const reloaded = () => alice.page.evaluate(() => window.marker === undefined);
+
+        // config change: the next request notices, the page reloads, the typed text survives
+        await alice.page.evaluate(() => (window.marker = 1));
+        writeConfig({ code_theme: 'nord' });
+        await typeInEditor(alice.page, 'typed right before the reload');
+        await expect.poll(reloaded, { timeout: 10_000 }).toBe(true);
+        await expect(editorText(alice.page)).toContainText('typed right before the reload');
+
+        // deploy: a new build id in the manifest
+        await alice.page.evaluate(() => (window.marker = 1));
+        writeFileSync(manifestFile, original.replace(/"build": "[^"]+"/, '"build": "simulated-deploy"'));
+        await typeInEditor(alice.page, ' and after');
+        await expect.poll(reloaded, { timeout: 10_000 }).toBe(true);
+        await expect(editorText(alice.page)).toContainText('and after');
+    } finally {
+        writeFileSync(manifestFile, original);
+    }
 });

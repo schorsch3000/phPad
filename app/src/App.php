@@ -86,6 +86,10 @@ final readonly class App
             });
         }
 
+        // Browsers compare this with the version they loaded and reload when it changes:
+        // every deploy builds a new manifest (with a fresh build id), and config.json may have been edited.
+        header('X-Phpad-Version: ' . self::version($webRoot . '/assets/manifest.json', $dataDir . '/config.json'));
+
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
         try {
@@ -93,6 +97,14 @@ final readonly class App
         } catch (HttpError $e) {
             Http::json(['error' => $e->getMessage()], $e->status);
         }
+    }
+
+    /**
+     * Short fingerprint of the frontend build and the config; never reveals their content.
+     */
+    public static function version(string $manifestFile, string $configFile): string
+    {
+        return substr(hash('sha256', @file_get_contents($manifestFile) . "\0" . @file_get_contents($configFile)), 0, 16);
     }
 
     private function dispatch(string $method, string $path): never

@@ -8,6 +8,7 @@ import '@fontsource-variable/fira-code/wght.css';
 import './style.css';
 import { loadMe } from './api.js';
 import { applyCodeTheme } from './theme.js';
+import { watchVersion } from './version.js';
 import { h } from './dom.js';
 import { homeView } from './views/home.js';
 import { joinDialog } from './views/join.js';
@@ -79,4 +80,5 @@ window.addEventListener('popstate', () => {
     if (location.pathname !== renderedPath) render();
 });
 window.addEventListener('phpad:navigate', render);
+watchVersion();
 render();

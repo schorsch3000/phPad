@@ -1,5 +1,7 @@
 // Small wrapper around fetch for the phPad JSON API.
 
+import { noteVersion } from './version.js';
+
 /** Random per tab, so the tab can recognise its own messages coming back from nchan. */
 export const clientId = Math.random().toString(36).slice(2, 12);
 
@@ -36,6 +38,7 @@ export async function api(path, { method = 'GET', json, body, headers = {}, keep
         cache: 'no-store',
         credentials: 'same-origin',
     });
+    noteVersion(res.headers.get('X-Phpad-Version'));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         // nginx answers an oversized request itself (HTML, no JSON error), before PHP sees it

@@ -7,6 +7,7 @@
 import * as esbuild from 'esbuild';
 import { rmSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 const outdir = new URL('../htdocs/assets/', import.meta.url).pathname;
 
@@ -16,7 +17,8 @@ const manifest = {
         build.onStart(() => rmSync(outdir, { recursive: true, force: true }));
         build.onEnd((result) => {
             if (result.errors.length) return;
-            const files = {};
+            // a new id per build: browsers see that a deploy happened and reload (see app/src/App.php)
+            const files = { build: randomUUID() };
             for (const [file, meta] of Object.entries(result.metafile.outputs)) {
                 if (meta.entryPoint === 'frontend/src/main.js') {
                     files.js = basename(file);

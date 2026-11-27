@@ -18,10 +18,15 @@ import { sourceLines } from './scrollsync.js';
 
 const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
 
-/** "bash=100" -> {lang: 'bash', start: 100}; "bash" and "bash=" start at 1 (HedgeDoc syntax). */
+/**
+ * "bash=100" -> {lang: 'bash', start: 100}; "bash" and "bash=" start at 1 (HedgeDoc syntax);
+ * "bash=0" -> start null: no line numbers.
+ */
 export function parseFenceInfo(info) {
     const m = /^([^\s=]*)(?:=(\d*))?/.exec(info.trim());
-    return { lang: m[1], start: m[2] ? Math.min(Number(m[2]), 1e9) : 1 };
+    if (!m[2]) return { lang: m[1], start: 1 };
+    const start = Math.min(Number(m[2]), 1e9);
+    return { lang: m[1], start: start === 0 ? null : start };
 }
 
 // Code blocks: highlighted (when the language is known) with a line number column beside the code.
@@ -39,9 +44,12 @@ md.renderer.rules.fence = (tokens, idx, _options, _env, slf) => {
             // keep the escaped plain text
         }
     }
+    const langClass = lang ? ` class="language-${md.utils.escapeHtml(lang)}"` : '';
+    if (start === null) {
+        return `<pre class="code-block no-lines"${slf.renderAttrs(token)}><code${langClass}>${html}</code></pre>\n`;
+    }
     const lines = code.replace(/\n$/, '').split('\n').length;
     const numbers = Array.from({ length: lines }, (_, i) => start + i).join('\n');
-    const langClass = lang ? ` class="language-${md.utils.escapeHtml(lang)}"` : '';
     return `<pre class="code-block"${slf.renderAttrs(token)}><span class="code-lines" aria-hidden="true">${numbers}</span><code${langClass}>${html}</code></pre>\n`;
 };
 

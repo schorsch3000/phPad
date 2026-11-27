@@ -381,14 +381,21 @@ test('code blocks have line numbers (start settable with ```lang=N) and a copy b
         '```python=3',
         'print(1)',
         '```',
+        '',
+        '```bash=0',
+        'echo no numbers',
+        '```',
     ].join('\n');
     await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
 
     const blocks = alice.page.locator('.preview-pane pre.code-block');
-    await expect(blocks).toHaveCount(4);
+    await expect(blocks).toHaveCount(5);
     await expect(blocks.nth(0).locator('.code-lines')).toHaveText('100\n101\n102');
     await expect(blocks.nth(1).locator('.code-lines')).toHaveText('1\n2\n3');
     await expect(blocks.nth(2).locator('.code-lines')).toHaveText('7');
+    // =0 switches line numbers off
+    await expect(alice.page.locator('.preview-pane pre.code-block.no-lines')).toHaveText('echo no numbers');
+    await expect(alice.page.locator('.preview-pane pre.code-block.no-lines .code-lines')).toHaveCount(0);
     // a comment spanning two lines stays one highlighted element
     await expect(blocks.nth(1).locator('.hljs-comment')).toHaveText('/* a comment\n   over two lines */');
 
@@ -477,7 +484,7 @@ test('the Markdown guide shows every feature, read-only, linked from the start p
     await expect(p.locator('h1')).toHaveText('Markdown guide');
     await expect(p.locator('table').first()).toBeVisible();
     await expect(p.locator('input.task-box').first()).toBeDisabled();
-    await expect(p.locator('pre.code-block')).toHaveCount(3);
+    await expect(p.locator('pre.code-block')).toHaveCount(4);
     await expect(p.locator('pre.code-block').nth(1).locator('.code-lines')).toHaveText('100\n101');
     await expect(p.locator('.callout')).toHaveCount(4);
     await expect(p.locator('.footnotes li')).toHaveCount(2);

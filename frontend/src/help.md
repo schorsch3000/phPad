@@ -83,6 +83,12 @@ function load(string $id): array {
 make deploy
 ```
 
+`=0` switches the line numbers off, here ` ```bash=0 `:
+
+```bash=0
+make deploy
+```
+
 Without a language there is no highlighting, but still line numbers:
 
 ```

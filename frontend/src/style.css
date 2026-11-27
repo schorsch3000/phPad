@@ -889,6 +889,9 @@ button.avatar {
     padding: 0;
     overflow: hidden;
 }
+.markdown pre.code-block.no-lines {
+    grid-template-columns: minmax(0, 1fr);
+}
 .markdown pre.code-block > code {
     display: block;
     padding: 12px 14px;
