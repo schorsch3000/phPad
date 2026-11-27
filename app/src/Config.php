@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Phpad;
 
 /**
- * The config.json in the data folder. Read on every request, so edits take effect immediately.
+ * config.php in the data folder (an array with comments, see template()), plus overrides.json that the
+ * Docker image writes from its environment. Read on every request, so edits take effect immediately.
  */
 final readonly class Config
 {
@@ -22,7 +23,7 @@ final readonly class Config
     public const array CODE_THEMES = ['dracula', 'github', 'one', 'solarized', 'nord', 'monokai', 'gruvbox'];
 
     /**
-     * Every key config.json may contain; anything else is most likely a typo and produces a warning.
+     * Every key the config may contain; anything else is most likely a typo and produces a warning.
      */
     private const array KNOWN_KEYS = [
         'access' => true,
@@ -53,17 +54,231 @@ final readonly class Config
         public array $warnings,
     ) {}
 
-    public static function load(string $file): self
+    public const string FILE = 'config.php';
+
+    /**
+     * the format before config.php; still read, with a warning to convert it
+     */
+    public const string LEGACY_FILE = 'config.json';
+
+    /**
+     * machine-written (Docker entrypoint, from PHPAD_* variables); wins over config.php
+     */
+    public const string OVERRIDES_FILE = 'overrides.json';
+
+    /**
+     * Loads the configuration of a data folder.
+     */
+    public static function fromDataDir(string $dir): self
     {
-        $json = @file_get_contents($file);
-        if ($json === false) {
-            throw new \RuntimeException("Cannot read config file $file");
+        $warnings = [];
+        if (is_file("$dir/" . self::FILE)) {
+            $data = self::readPhp("$dir/" . self::FILE);
+        } elseif (is_file("$dir/" . self::LEGACY_FILE)) {
+            $data = self::readJson("$dir/" . self::LEGACY_FILE);
+            $warnings[] = 'config: config.json is the old format; convert it with app/bin/convert-config (adds comments for every option)';
+        } else {
+            throw new \RuntimeException("No config file in $dir (create one with app/bin/init-config)");
         }
-        $data = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+        if (is_file("$dir/" . self::OVERRIDES_FILE)) {
+            $data = self::merge($data, self::readJson("$dir/" . self::OVERRIDES_FILE));
+        }
+        $config = self::fromArray($data);
+        return $warnings === [] ? $config : $config->withWarnings($warnings);
+    }
+
+    /**
+     * The files fromDataDir() reads, to notice changes (see App::version()).
+     *
+     * @return list<string>
+     */
+    public static function files(string $dir): array
+    {
+        $files = [];
+        foreach ([self::FILE, self::LEGACY_FILE, self::OVERRIDES_FILE] as $name) {
+            if (is_file("$dir/$name")) {
+                $files[] = "$dir/$name";
+            }
+        }
+        return $files;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private static function readPhp(string $file): array
+    {
+        // edits must apply at once, also with opcache.validate_timestamps=0 or within its revalidate window
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($file, true);
+        }
+        try {
+            $data = (static fn(string $f): mixed => require $f)($file);
+        } catch (\ParseError $e) {
+            throw new \RuntimeException("config.php line {$e->getLine()}: {$e->getMessage()}", 0, $e);
+        }
         if (!is_array($data)) {
-            throw new \RuntimeException('config.json must contain an object');
+            throw new \RuntimeException('config.php must return an array (return [ ... ];)');
         }
-        return self::fromArray($data);
+        return $data;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private static function readJson(string $file): array
+    {
+        $data = json_decode((string) @file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
+        if (!is_array($data)) {
+            throw new \RuntimeException(basename($file) . ' must contain an object');
+        }
+        return $data;
+    }
+
+    /**
+     * Overrides win; password lists are combined (both sets stay valid).
+     *
+     * @param array<mixed> $base
+     * @param array<mixed> $overrides
+     * @return array<mixed>
+     */
+    private static function merge(array $base, array $overrides): array
+    {
+        foreach ($overrides as $key => $value) {
+            if ($key === 'passwords' && is_array($value)) {
+                foreach ($value as $role => $hashes) {
+                    $base['passwords'][$role] = array_values(array_unique([...($base['passwords'][$role] ?? []), ...$hashes]));
+                }
+            } elseif (is_array($value) && is_array($base[$key] ?? null)) {
+                $base[$key] = [...$base[$key], ...$value];
+            } else {
+                $base[$key] = $value;
+            }
+        }
+        return $base;
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function withWarnings(array $warnings): self
+    {
+        return new self(
+            $this->access,
+            $this->serverSecret,
+            $this->passwords,
+            $this->uploadMode,
+            $this->uploadTtlDays,
+            $this->uploadMaxBytes,
+            $this->keepAllDays,
+            $this->dailyDays,
+            $this->weeklyDays,
+            $this->rateLimits,
+            $this->codeTheme,
+            [...$warnings, ...$this->warnings],
+        );
+    }
+
+    /**
+     * Every setting with its value, in the shape config.php uses.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        return [
+            'access' => $this->access,
+            'server_secret' => $this->serverSecret,
+            'passwords' => $this->passwords,
+            'uploads' => ['mode' => $this->uploadMode, 'ttl_days' => $this->uploadTtlDays, 'max_bytes' => $this->uploadMaxBytes],
+            'history' => ['keep_all_days' => $this->keepAllDays, 'daily_days' => $this->dailyDays, 'weekly_days' => $this->weeklyDays],
+            'code_theme' => $this->codeTheme,
+            'rate_limits' => $this->rateLimits,
+        ];
+    }
+
+    /**
+     * config.php with every option, its value and an explanation. Used by init-config and convert-config.
+     *
+     * @param array<string, mixed> $v as returned by toArray()
+     */
+    public static function template(array $v): string
+    {
+        $e = static fn(mixed $value): string => self::export($value);
+        $hashes = static function (array $list): string {
+            if ($list === []) {
+                return '[]';
+            }
+            return "[\n" . implode('', array_map(static fn(string $h): string => '            ' . self::export($h) . ",\n", $list)) . '        ]';
+        };
+        $themes = implode(', ', array_map(static fn(string $t): string => "'$t'", self::CODE_THEMES));
+
+        return <<<PHP
+            <?php
+
+            // phPad configuration. phPad reads this file on every request, so changes apply at once.
+            // `php app/bin/check-config` shows what phPad uses and warns about misspelled settings.
+
+            return [
+                // Who may do what, for the whole server:
+                //   'public'       anyone can read and edit, and create pads
+                //   'public-read'  anyone can read; editing and creating pads need a password
+                //   'private'      reading and editing both need a password
+                'access' => {$e($v['access'])},
+
+                // Signs the login cookies. Keep it long, random and secret. Changing it logs out everyone.
+                'server_secret' => {$e($v['server_secret'])},
+
+                // Password hashes: create one with `php app/bin/hash-password` and paste it in quotes.
+                // Several per role are fine, e.g. while changing passwords; removing a hash ends every
+                // login made with it at once.
+                'passwords' => [
+                    // may read and edit
+                    'user' => {$hashes($v['passwords']['user'])},
+                    // may additionally list all pads and delete pads
+                    'admin' => {$hashes($v['passwords']['admin'])},
+                ],
+
+                // Image uploads. Uploading always needs a password, whatever 'access' says.
+                'uploads' => [
+                    // 'off'     no uploads
+                    // 'on'      images stay until their pad is deleted
+                    // 'expire'  images are deleted after ttl_days
+                    'mode' => {$e($v['uploads']['mode'])},
+                    // with 'expire': how many days an image is kept
+                    'ttl_days' => {$e($v['uploads']['ttl_days'])},
+                    // largest image in bytes; PHP's upload_max_filesize and post_max_size and the web server
+                    // (nginx: client_max_body_size) must allow at least as much
+                    'max_bytes' => {$e($v['uploads']['max_bytes'])},
+                ],
+
+                // Version history: every saved version is kept for keep_all_days, then one per day until
+                // daily_days, one per week until weekly_days, and one per month after that.
+                'history' => [
+                    'keep_all_days' => {$e($v['history']['keep_all_days'])},
+                    'daily_days' => {$e($v['history']['daily_days'])},
+                    'weekly_days' => {$e($v['history']['weekly_days'])},
+                ],
+
+                // Default color scheme for code blocks; everyone can pick their own in a pad's status bar.
+                // $themes
+                'code_theme' => {$e($v['code_theme'])},
+
+                // Per-IP limits on logins, new pads, uploads, cursor updates and anonymous edits.
+                // Leave this on; it exists so the automated tests (all from one address) can switch it off.
+                'rate_limits' => {$e($v['rate_limits'])},
+            ];
+
+            PHP;
+    }
+
+    private static function export(mixed $value): string
+    {
+        return match (true) {
+            is_bool($value) => $value ? 'true' : 'false',
+            is_int($value) => (string) $value,
+            default => var_export((string) $value, true),
+        };
     }
 
     /**

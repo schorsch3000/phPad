@@ -7,11 +7,11 @@ APP=/srv/phpad/app
 DATA="$PHPAD_DATA_DIR" # /data, set in the Dockerfile
 
 mkdir -p "$DATA"
-[ -f "$DATA/config.json" ] || php "$APP/bin/init-config" "$DATA"
-php /usr/local/lib/phpad/apply-env.php "$DATA/config.json"
+php "$APP/bin/init-config" "$DATA" # creates the commented config.php on the first start, else does nothing
+php /usr/local/lib/phpad/apply-env.php "$DATA/overrides.json"
 chown -R www-data:www-data "$DATA"
 chmod 0750 "$DATA"
-chmod 0600 "$DATA/config.json"
+chmod 0600 "$DATA"/config.* "$DATA/overrides.json"
 php "$APP/bin/check-config" "$DATA" || [ $? -eq 2 ] # 2 = only warnings, they are printed
 su -s /bin/sh www-data -c "php '$APP/bin/migrate' '$DATA'" > /dev/null
 

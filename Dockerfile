@@ -15,7 +15,7 @@ FROM debian:trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       nginx libnginx-mod-nchan \
-      php8.4-fpm php8.4-cli php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu \
+      php8.4-fpm php8.4-cli php8.4-opcache php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu \
       tini curl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/nginx/sites-enabled/default /etc/php/8.4/fpm/pool.d/www.conf \
@@ -28,6 +28,7 @@ COPY dev/nginx/nchan.conf /etc/nginx/conf.d/nchan.conf
 COPY dev/nginx/nchan-sub.conf /etc/nginx/snippets/nchan-sub.conf
 COPY docker/site.conf /etc/nginx/sites-enabled/phpad.conf
 COPY docker/php-fpm.conf /etc/php/8.4/fpm/php-fpm.conf
+COPY docker/opcache.ini /etc/php/8.4/fpm/conf.d/99-phpad-opcache.ini
 COPY docker/apply-env.php /usr/local/lib/phpad/apply-env.php
 COPY docker/entrypoint.sh /usr/local/bin/phpad-entrypoint
 

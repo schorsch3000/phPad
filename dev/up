@@ -2,7 +2,7 @@
 # Starts a local phPad: nginx (with nchan) on 127.0.0.1:$PHPAD_DEV_PORT and php-fpm, as the current user.
 #   PHPAD_DEV_PORT   default 8080 (the nchan publish server always uses 127.0.0.1:8090, like production)
 #   PHPAD_DEV_DATA   data folder, default <repo>/app_data
-# A new data folder gets a config.json with the passwords "user" and "admin".
+# A new data folder gets a config.php with the passwords "user" and "admin".
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,17 +26,9 @@ cp "$ROOT/dev/nginx/nchan-sub.conf" "$RUN/nchan-sub.conf"
 sed "s|/etc/nginx/nchan-keys.conf|$RUN/nchan-keys.conf|" "$ROOT/dev/nginx/nchan.conf" > "$RUN/nchan.conf"
 printf '"%s" "localhost";\n' "$NCHAN_KEY" > "$RUN/nchan-keys.conf"
 
-if [ ! -f "$DATA/config.json" ]; then
-    "$ROOT/app/bin/init-config" "$DATA" >/dev/null
-    php -r '
-        $file = $argv[1];
-        $c = json_decode(file_get_contents($file), true);
-        $c["passwords"]["user"]  = [password_hash("user", PASSWORD_DEFAULT)];
-        $c["passwords"]["admin"] = [password_hash("admin", PASSWORD_DEFAULT)];
-        $c["uploads"]["mode"] = "on";
-        file_put_contents($file, json_encode($c, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
-    ' "$DATA/config.json"
-    echo "Created $DATA/config.json (passwords: user / admin)"
+if [ ! -f "$DATA/config.php" ] && [ ! -f "$DATA/config.json" ]; then
+    "$ROOT/app/bin/init-config" --user-password=user --admin-password=admin --uploads=on "$DATA" >/dev/null
+    echo "Created $DATA/config.php (passwords: user / admin)"
 fi
 
 # -d: pcov (installed for coverage) would otherwise print a JIT warning on every start

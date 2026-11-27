@@ -82,7 +82,7 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - On `pagehide` a tab removes its cursor at once, with a `fetch(..., {keepalive: true})`, which unlike `sendBeacon` can carry the CSRF header. Otherwise other people would see it for up to 30 s. A reload is harmless here: the tab simply rejoins.
 - Headings get anchors `id="h-<slug>"` (the prefix avoids clashes with page names); a paragraph that is only `[TOC]` (HedgeDoc syntax) becomes a nested, linked table of contents. `frontend/src/toc.js`.
 - Markdown beyond CommonMark (markdown-it plugins; the editor highlights the GitHub flavour): tables, ~~strikethrough~~, checkboxes from `[ ]` / `[x]` anywhere (lists, table cells, mid-sentence; not in code or links), which people who may edit can click: `frontend/src/checkboxes.js` tags each box with its block's source lines and its position there, and a click flips exactly that character as a normal edit, footnotes, `==mark==`, `H~2~O`, `x^2^`, definition lists, abbreviations, `:emoji:`, and `:::info` / `:::success` / `:::warning` / `:::danger` boxes with an optional title. All output still goes through DOMPurify. Math (KaTeX) and diagrams (Mermaid) are not included: both are large and would be loaded only on demand.
-- Every API response carries `X-Phpad-Version`, a short hash of `htdocs/assets/manifest.json` (which gets a fresh build id on every build, so every deploy) and `config.json`. A page that sees a different version than it started with shows a notice and reloads, but only once its edits have reached the server. Open pads notice within seconds (they talk to the server at least every 15 s); other pages ask every minute. `frontend/src/version.js`.
+- Every API response carries `X-Phpad-Version`, a short hash of `htdocs/assets/manifest.json` (which gets a fresh build id on every build, so every deploy) and the config files. A page that sees a different version than it started with shows a notice and reloads, but only once its edits have reached the server. Open pads notice within seconds (they talk to the server at least every 15 s); other pages ask every minute. `frontend/src/version.js`.
 - Code blocks have line numbers (a separate column, so highlighting across lines stays intact) and, except in presentations, a copy button. ` ```lang=N ` starts the numbering at N (HedgeDoc syntax; ` ```lang= ` starts at 1), and ` ```lang=0 ` switches the numbers off.
 - Code blocks are syntax highlighted: in the preview and slides with highlight.js (its ~35 common languages, ` ```lang ` selects one), in the editor with CodeMirror's language parsers, each loaded only when a code block uses that language. Both use the same token colors (7 CSS variables). There are 7 color schemes (Dracula, GitHub, One, Solarized, Nord, Monokai, Gruvbox), each with a light and a dark variant. `code_theme` in `config.json` sets the default (Dracula if unset); each person can choose their own under "Code colors" in the status bar, stored in `localStorage`. The names must match in `Config::CODE_THEMES`, `frontend/src/theme.js` and `style.css`.
 - Slides are separated by `---`. A slide is the largest 16:9 area that fits the window (thin margin), and its text scales with it, so a slide looks the same on a laptop and a projector. The controls float over the slide and fade out after 2.5 s without mouse movement (they stay while hovered or focused); `F` or the button toggles fullscreen. Arrow keys, Page Up/Down, Space, Home and End navigate.
@@ -104,7 +104,7 @@ phPad uses three sibling folders, with the same names in the repo and on the ser
 | ------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------- |
 | **`htdocs/`** (the webroot)           | `index.php` (a few lines that load the app) and the built frontend in `assets/` | replaced on deploy              |
 | **`app/`** (outside the webroot)      | PHP source, CLI scripts, SQL migrations                                         | replaced on deploy              |
-| **`app_data/`** (outside the webroot) | `config.json`, `phpad.sqlite`, `uploads/`                                       | **never touched by deployment** |
+| **`app_data/`** (outside the webroot) | `config.php`, `phpad.sqlite`, `uploads/`                                        | **never touched by deployment** |
 
 - With this layout no configuration is needed: the defaults are `../app` and `../app_data` relative to the webroot. `PHPAD_APP_DIR` and `PHPAD_DATA_DIR` in the PHP-FPM pool override them. The CLI scripts default to `app_data/` next to `app/`.
 - Everything that changes at runtime, or that is secret, lives in `app_data/`. The config is there too, so a deploy can never overwrite passwords.
@@ -130,31 +130,20 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 ## Docker
 
 - `Dockerfile`: a Node stage builds the frontend; the runtime image is Debian trixie with nginx + libnginx-mod-nchan, PHP-FPM 8.4 and tini, with `htdocs/` and `app/` under `/srv/phpad` and the data folder at `/data` (`PHPAD_DATA_DIR`, a volume; `docker-compose.yml` bind-mounts `./data`).
-- `docker/entrypoint.sh`: creates `config.json` on the first start, applies `PHPAD_*` environment variables on every start (`docker/apply-env.php`: passwords are added if no existing hash matches, never removed), runs migrations, generates a fresh `NCHAN_KEY` per start (nginx and PHP only talk inside the container), runs housekeeping every 15 minutes, then php-fpm and nginx. If either exits, the container exits.
+- `docker/entrypoint.sh`: creates the commented `config.php` on the first start, writes `overrides.json` from `PHPAD_*` environment variables on every start (`docker/apply-env.php`; the hash of an unchanged password is kept so logins stay valid), runs migrations, generates a fresh `NCHAN_KEY` per start (nginx and PHP only talk inside the container), runs housekeeping every 15 minutes, then php-fpm and nginx. If either exits, the container exits.
 - nginx uses the production nchan configs from `dev/nginx/` unchanged plus `docker/site.conf` (real client IP from private-network proxies, `X-Accel-Buffering: no` on the SSE responses only).
 - The login cookie is `Secure` only when the request came over HTTPS (directly or `X-Forwarded-Proto: https`), so the container also works over plain HTTP on a LAN.
 - `.github/workflows/docker.yml` builds the image, runs `docker/smoke-test.sh` against it (login, pad, edit stored and delivered live), and pushes `ghcr.io/<owner>/phpad` (amd64 + arm64) from main and version tags.
 
 ## Config
 
-`config.json` in the data folder:
+`config.php` in the data folder returns an array. `app/bin/init-config` writes it from `Config::template()`: every option with its default and a comment, so the file explains itself (`init-config --admin-password=… --user-password=… --access=… --uploads=…` fills values in).
 
-```json
-{
-    "access": "public-read",
-    "server_secret": "<random, 32+ bytes>",
-    "passwords": {
-        "user": ["$2y$...", "$2y$..."],
-        "admin": ["$2y$..."]
-    },
-    "uploads": { "mode": "expire", "ttl_days": 30, "max_bytes": 5000000 },
-    "history": { "keep_all_days": 7, "daily_days": 30, "weekly_days": 365 }
-}
-```
-
-- `access` is one of `public`, `public-read` or `private`.
+- It is read on every request (`Config::fromDataDir()`); `opcache_invalidate()` before the `require` makes edits apply at once, also with `opcache.validate_timestamps=0`. A syntax error becomes "config.php line N: …".
+- `overrides.json` next to it is machine-written (the Docker entrypoint, from `PHPAD_*` variables) and wins over `config.php`; password lists are combined. So no tool ever rewrites the commented file.
+- The older `config.json` is still read, with a warning; `app/bin/convert-config` converts it (same values, comments added, old file kept as `config.json.bak`).
+- Unknown keys produce warnings (`app/bin/check-config`, and the PHP log on page loads).
 - `rate_limits` (default `true`) switches the per-IP limits off; only the end-to-end tests do that, because all their requests come from one IP.
-- `bin/hash-password` prints a hash to paste into the file. The file is read on every request, so changes take effect at once without a restart.
 
 ## Data model (SQLite)
 
@@ -254,7 +243,7 @@ Housekeeping:
     - The start page loads about 10 KB of JavaScript. The editor and presentation views are separate chunks; the start page preloads the editor chunk when the browser is idle.
     - A tab still running an older build may request a chunk that a deploy removed. It then reloads once to get the current build.
 - **Local end-to-end setup**, all as a normal user, with no root needed once the packages are installed:
-    - `dev/up` writes nginx and php-fpm configs from templates into `dev/run/`. It starts nginx on `127.0.0.1:8080` plus the nchan publish server on `127.0.0.1:8090`, and php-fpm on a unix socket, and it creates `app_data/` with a test `config.json`. `dev/down` stops everything.
+    - `dev/up` writes nginx and php-fpm configs from templates into `dev/run/`. It starts nginx on `127.0.0.1:8080` plus the nchan publish server on `127.0.0.1:8090`, and php-fpm on a unix socket, and it creates `app_data/` with a test `config.php`. `dev/down` stops everything.
     - `dev/nginx/` holds verbatim copies of the production nchan configs, and the local setup includes them unchanged:
         - `nchan.conf` (http level): the publish server on `127.0.0.1:8090`. It maps the `X-Pub-Key` header through `/etc/nginx/nchan-keys.conf` to a domain, and the channel id becomes `<domain>_<chan>`. It keeps 20 messages per channel for 5 min.
         - `nchan-sub.conf` (vhost level): the internal `/_nchan_sub/<chan>` location, with channel id `<server_name>_<chan>` and an EventSource ping every 30 s.

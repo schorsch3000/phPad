@@ -1,25 +1,31 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 
 export const DATA = new URL('../../dev/run/e2e-data', import.meta.url).pathname;
-const CONFIG = `${DATA}/config.json`;
+const CONFIG = `${DATA}/config.php`;
 const BASE = `${DATA}/config.base.json`; // what dev/up created, saved before any test changes it
 
 // all tests come from one IP, so rate limits are off except in the test that checks them
 const TEST_DEFAULTS = { access: 'public-read', uploads: { mode: 'on' }, rate_limits: false };
 
+/** The current config as an object (config.php is PHP, so PHP reads it). */
+export function readConfig() {
+    return JSON.parse(execFileSync('php', ['-r', 'echo json_encode(require $argv[1]);', CONFIG], { encoding: 'utf8' }));
+}
+
 /**
- * Rewrites config.json (read by the server on every request): the one dev/up created,
+ * Rewrites config.php (read by the server on every request): the one dev/up created,
  * plus the test defaults, plus $changes.
  */
 export function writeConfig(changes) {
-    if (!existsSync(BASE)) copyFileSync(CONFIG, BASE);
+    if (!existsSync(BASE)) writeFileSync(BASE, JSON.stringify(readConfig()));
     const config = JSON.parse(readFileSync(BASE, 'utf8'));
     for (const [key, value] of [...Object.entries(TEST_DEFAULTS), ...Object.entries(changes)]) {
         config[key] = typeof value === 'object' && !Array.isArray(value) ? { ...config[key], ...value } : value;
     }
-    writeFileSync(CONFIG, JSON.stringify(config, null, 2));
+    // a nowdoc keeps the JSON verbatim, whatever it contains
+    writeFileSync(CONFIG, `<?php\nreturn json_decode(<<<'JSON'\n${JSON.stringify(config, null, 2)}\nJSON, true);\n`);
     return config;
 }
 

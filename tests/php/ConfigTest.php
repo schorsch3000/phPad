@@ -39,4 +39,87 @@ final class ConfigTest extends TestCase
         self::assertTrue($config->rateLimits, 'the misspelled setting has no effect');
         self::assertSame([], $this->config(['rate_limits' => false])->warnings);
     }
+
+    private function dataDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/phpad-config-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        return $dir;
+    }
+
+    private function removeDir(string $dir): void
+    {
+        array_map(unlink(...), glob("$dir/*") ?: []);
+        rmdir($dir);
+    }
+
+    public function testTemplateIsValidPhpWithEveryOptionAndLoadsToTheSameValues(): void
+    {
+        $values = $this->config([
+            'access' => 'private',
+            'passwords' => ['user' => [password_hash('u', PASSWORD_DEFAULT, ['cost' => 4])], 'admin' => []],
+            'uploads' => ['mode' => 'expire', 'ttl_days' => 9, 'max_bytes' => 1234],
+            'code_theme' => 'nord',
+            'rate_limits' => false,
+        ])->toArray();
+        $dir = $this->dataDir();
+        try {
+            file_put_contents("$dir/config.php", Config::template($values));
+            self::assertSame($values, Config::fromDataDir($dir)->toArray());
+            self::assertSame([], Config::fromDataDir($dir)->warnings);
+
+            $text = (string) file_get_contents("$dir/config.php");
+            foreach (['access', 'server_secret', 'passwords', 'mode', 'ttl_days', 'max_bytes', 'keep_all_days', 'daily_days', 'weekly_days', 'code_theme', 'rate_limits'] as $option) {
+                self::assertStringContainsString("'$option' =>", $text, "option $option is written out");
+            }
+            self::assertGreaterThan(20, substr_count($text, '//'), 'and explained');
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    public function testOldJsonStillWorksWithAWarning(): void
+    {
+        $dir = $this->dataDir();
+        try {
+            file_put_contents("$dir/config.json", json_encode(['access' => 'public', 'server_secret' => str_repeat('x', 32)]));
+            $config = Config::fromDataDir($dir);
+            self::assertSame('public', $config->access);
+            self::assertStringContainsString('convert-config', $config->warnings[0] ?? '');
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    public function testOverridesWinAndPasswordsAreCombined(): void
+    {
+        $dir = $this->dataDir();
+        $fromFile = password_hash('a', PASSWORD_DEFAULT, ['cost' => 4]);
+        $fromEnv = password_hash('b', PASSWORD_DEFAULT, ['cost' => 4]);
+        try {
+            $values = $this->config(['passwords' => ['user' => [], 'admin' => [$fromFile]]])->toArray();
+            file_put_contents("$dir/config.php", Config::template($values));
+            file_put_contents("$dir/overrides.json", json_encode(['passwords' => ['admin' => [$fromEnv]], 'access' => 'private', 'uploads' => ['mode' => 'on']]));
+            $config = Config::fromDataDir($dir);
+            self::assertSame([$fromFile, $fromEnv], $config->passwords['admin']);
+            self::assertSame('private', $config->access);
+            self::assertSame('on', $config->uploadMode);
+            self::assertSame(5_000_000, $config->uploadMaxBytes, 'other upload settings stay');
+            self::assertSame(["$dir/config.php", "$dir/overrides.json"], Config::files($dir), 'both files are watched');
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
+
+    public function testSyntaxErrorsNameTheLine(): void
+    {
+        $dir = $this->dataDir();
+        try {
+            file_put_contents("$dir/config.php", "<?php\nreturn [\n    'access' => 'public'\n    'server_secret' => 'x',\n];\n");
+            $this->expectExceptionMessageMatches('/^config\.php line 4: /');
+            Config::fromDataDir($dir);
+        } finally {
+            $this->removeDir($dir);
+        }
+    }
 }

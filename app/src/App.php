@@ -50,7 +50,7 @@ final readonly class App
     {
         $dataDir = getenv('PHPAD_DATA_DIR') ?: $webRoot . '/../app_data';
         try {
-            $config = Config::load($dataDir . '/config.json');
+            $config = Config::fromDataDir($dataDir);
             $db = Db::open($dataDir . '/phpad.sqlite', PHPAD_APP_DIR . '/migrations');
         } catch (\Throwable $e) {
             error_log('phpad: ' . $e->getMessage());
@@ -87,8 +87,8 @@ final readonly class App
         }
 
         // Browsers compare this with the version they loaded and reload when it changes:
-        // every deploy builds a new manifest (with a fresh build id), and config.json may have been edited.
-        header('X-Phpad-Version: ' . self::version($webRoot . '/assets/manifest.json', $dataDir . '/config.json'));
+        // every deploy builds a new manifest (with a fresh build id), and the config may have been edited.
+        header('X-Phpad-Version: ' . self::version([$webRoot . '/assets/manifest.json', ...Config::files($dataDir)]));
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -107,12 +107,16 @@ final readonly class App
         }
     }
 
+    /** Short fingerprint of the frontend build and the config; never reveals their content. */
+
     /**
-     * Short fingerprint of the frontend build and the config; never reveals their content.
+     * Short fingerprint of the frontend build and the config files; never reveals their content.
+     *
+     * @param list<string> $files
      */
-    public static function version(string $manifestFile, string $configFile): string
+    public static function version(array $files): string
     {
-        return substr(hash('sha256', @file_get_contents($manifestFile) . "\0" . @file_get_contents($configFile)), 0, 16);
+        return substr(hash('sha256', implode("\0", array_map(static fn(string $f): string => (string) @file_get_contents($f), $files))), 0, 16);
     }
 
     private function dispatch(string $method, string $path): never
@@ -170,7 +174,7 @@ final readonly class App
 
     private function shell(): never
     {
-        // logged on page loads only (not on every API call), so a typo in config.json gets noticed
+        // logged on page loads only (not on every API call), so a typo in the config gets noticed
         foreach ($this->config->warnings as $warning) {
             error_log('phpad: ' . $warning);
         }

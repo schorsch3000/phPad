@@ -8,6 +8,6 @@ declare(strict_types=1);
 require __DIR__ . '/../src/bootstrap.php';
 
 $dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
-$config = Phpad\Config::load("$dir/config.json");
+$config = Phpad\Config::fromDataDir($dir);
 $db = Phpad\Db::open("$dir/phpad.sqlite", PHPAD_APP_DIR . '/migrations');
 Phpad\Housekeeping::run($db, $config, new Phpad\Uploads($db, "$dir/uploads"), new Phpad\Presentations($db), new Phpad\Counter($db), time());

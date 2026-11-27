@@ -3,27 +3,43 @@
 
 declare(strict_types=1);
 
-// Creates <data dir>/config.json with a random server_secret and no passwords, unless it exists.
-// Usage: app/bin/init-config [data dir], default: app_data next to app
+// Creates <data dir>/config.php with every option, its default and an explanation, unless a config exists.
+// Usage: app/bin/init-config [data dir] [--admin-password=…] [--user-password=…] [--access=…] [--uploads=…]
+// The data dir defaults to app_data next to app. Passwords given here are stored as hashes.
 
-$dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: dirname(__DIR__, 2) . '/app_data');
+require __DIR__ . '/../src/bootstrap.php';
+
+use Phpad\Config;
+
+$options = getopt('', ['admin-password:', 'user-password:', 'access:', 'uploads:'], $rest);
+$dir = $argv[$rest] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
+
 if (!is_dir($dir) && !mkdir($dir, 0750, true)) {
     fwrite(STDERR, "Cannot create $dir\n");
     exit(1);
 }
-$file = "$dir/config.json";
-if (file_exists($file)) {
-    fwrite(STDERR, "$file exists, leaving it alone\n");
-    exit(0);
+foreach ([Config::FILE, Config::LEGACY_FILE] as $existing) {
+    if (file_exists("$dir/$existing")) {
+        fwrite(STDERR, "$dir/$existing exists, leaving it alone\n");
+        exit(0);
+    }
 }
-$config = [
-    'access' => 'public-read',
-    'server_secret' => bin2hex(random_bytes(32)),
-    'passwords' => ['user' => [], 'admin' => []],
-    'uploads' => ['mode' => 'off', 'ttl_days' => 30, 'max_bytes' => 5000000],
-    'history' => ['keep_all_days' => 7, 'daily_days' => 30, 'weekly_days' => 365],
-    'code_theme' => 'dracula',
-];
-file_put_contents($file, json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+
+$values = Config::fromArray(['access' => 'public-read', 'server_secret' => bin2hex(random_bytes(32))])->toArray();
+foreach (['admin' => 'admin-password', 'user' => 'user-password'] as $role => $option) {
+    if (isset($options[$option]) && is_string($options[$option])) {
+        $values['passwords'][$role] = [password_hash($options[$option], PASSWORD_DEFAULT)];
+    }
+}
+if (isset($options['access']) && is_string($options['access'])) {
+    $values['access'] = $options['access'];
+}
+if (isset($options['uploads']) && is_string($options['uploads'])) {
+    $values['uploads']['mode'] = $options['uploads'];
+}
+Config::fromArray($values);  // validates the options
+
+$file = "$dir/" . Config::FILE;
+file_put_contents($file, Config::template($values));
 chmod($file, 0600);
-echo "Created $file. Add password hashes from app/bin/hash-password.\n";
+echo "Created $file.", $values['passwords']['admin'] === [] ? ' Add password hashes from app/bin/hash-password.' : '', "\n";

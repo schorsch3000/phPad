@@ -3,14 +3,15 @@
 
 declare(strict_types=1);
 
-// Checks config.json and prints what phPad will use. Usage: app/bin/check-config [data dir]
+// Checks the config (config.php, plus overrides.json in Docker) and prints what phPad will use.
+// Usage: app/bin/check-config [data dir]
 
 require __DIR__ . '/../src/bootstrap.php';
 
 $dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
 
 try {
-    $config = Phpad\Config::load("$dir/config.json");
+    $config = Phpad\Config::fromDataDir($dir);
 } catch (Throwable $e) {
     fwrite(STDERR, "ERROR: {$e->getMessage()}\n");
     exit(1);

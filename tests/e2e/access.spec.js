@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import {
     createPad,
-    DATA,
     editorText,
     expect,
     login,
     newUser,
+    readConfig,
     resetConfig,
     test,
     typeInEditor,
@@ -67,7 +66,7 @@ test('removing a password from the config logs out everyone who used it', async 
     await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
 
     // replace the user password with a different one: the cookie was bound to the old hash
-    const current = JSON.parse(readFileSync(`${DATA}/config.json`, 'utf8'));
+    const current = readConfig();
     const admin = current.passwords.admin;
     writeConfig({ passwords: { user: [], admin } });
     await page.reload();

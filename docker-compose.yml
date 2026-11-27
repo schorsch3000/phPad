@@ -5,7 +5,7 @@
 #
 # then `docker compose up -d` and open http://localhost:8080. For HTTPS, put a reverse proxy in front
 # (it should send X-Forwarded-Proto). Config, database and images live in ./data next to this file;
-# config.json there can be edited, the settings below are applied on every start.
+# config.php there explains every option and can be edited; the settings below win over it.
 services:
   phpad:
     image: ghcr.io/schorsch3000/phpad:latest

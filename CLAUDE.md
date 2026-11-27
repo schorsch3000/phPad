@@ -34,9 +34,9 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 
 ## Architecture
 
-**Three sibling folders**, the same names in the repo and on the server: `htdocs/` (webroot: `index.php` plus built assets), `app/` (PHP, outside the webroot; `PHPAD_APP_DIR` overrides) and `app_data/` (`config.json`, `phpad.sqlite`, `uploads/`; `PHPAD_DATA_DIR` overrides; gitignored). Deployment (`dev/deploy`) replaces `htdocs/` and `app/` and never touches `app_data/`. `README.md` is the operator's guide; keep it in step with config and deployment changes.
+**Three sibling folders**, the same names in the repo and on the server: `htdocs/` (webroot: `index.php` plus built assets), `app/` (PHP, outside the webroot; `PHPAD_APP_DIR` overrides) and `app_data/` (`config.php`, `phpad.sqlite`, `uploads/`; `PHPAD_DATA_DIR` overrides; gitignored). Deployment (`dev/deploy`) replaces `htdocs/` and `app/` and never touches `app_data/`. `README.md` is the operator's guide; keep it in step with config and deployment changes.
 
-**Request flow:** nginx `try_files` sends everything to `htdocs/index.php` → `App::run()` loads `config.json` (on every request, so config edits apply at once), opens SQLite (running pending migrations from `app/migrations/`), and dispatches through the route table in `App::dispatch()`. Handlers throw `HttpError` for error responses; `Http::json()` sends and exits.
+**Request flow:** nginx `try_files` sends everything to `htdocs/index.php` → `App::run()` loads the config with `Config::fromDataDir()` (`config.php` plus Docker's `overrides.json`, on every request, so edits apply at once), opens SQLite (running pending migrations from `app/migrations/`), and dispatches through the route table in `App::dispatch()`. Handlers throw `HttpError` for error responses; `Http::json()` sends and exits.
 
 **Live sync:** the server never interprets the document.
 
@@ -52,7 +52,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 - `publish($channel, $data)` POSTs JSON to `http://127.0.0.1:8090/pub` with the `NCHAN_KEY` env var as `X-Pub-Key`. `lastStatus()`: 201 delivered, 202 stored but nobody listening, 403 wrong key, 400 bad channel name, 0 no connection.
 - Channel names are `[A-Za-z0-9_-]{1,200}` and nchan prefixes them with the domain. nchan keeps the last 20 messages per channel for 5 minutes and loses them on restart, so it only delivers; SQLite is the source of truth (store first, then publish).
 
-**Auth (`Auth`):** no sessions. The login cookie is `role.key_id.issued_at.mac`, with the HMAC keyed by `server_secret` and bound to the password hash used to log in. Removing that hash from `config.json` invalidates the cookie. The CSRF token is derived from the cookie MAC. The access level (`public`, `public-read`, `private`) applies to the whole server.
+**Auth (`Auth`):** no sessions. The login cookie is `role.key_id.issued_at.mac`, with the HMAC keyed by `server_secret` and bound to the password hash used to log in. Removing that hash from `config.php` invalidates the cookie. The CSRF token is derived from the cookie MAC. The access level (`public`, `public-read`, `private`) applies to the whole server.
 
 **Docker:** `Dockerfile`, `docker/` and `docker-compose.yml`; see DESIGN.md. Docker is not available in the dev container: check config changes with `nginx -t` / `php-fpm8.4 -t` on rewritten copies, and `docker/smoke-test.sh` against `make up`; CI builds and smoke-tests the real image.
 
@@ -64,5 +64,6 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 - SQL schema changes go in a new numbered file in `app/migrations/`. Migrations only add; they never drop data.
 - Channel names are derived on the server (`pad_<id>`, `pres_<id>`), never taken from the client.
 - Frontend: plain ES modules, no framework. Build DOM with `h()` from `dom.js` (text nodes only). Rendered Markdown goes through DOMPurify (`markdown.js`). Colors are CSS variables in `style.css`, with a dark set under `prefers-color-scheme`.
-- End-to-end tests change `config.json` through `writeConfig()` in `tests/e2e/helpers.js` (base config + test defaults + changes), and `resetConfig()` runs before each test. Rate limits are off in e2e except in the test that checks them.
+- End-to-end tests change `config.php` through `writeConfig()` in `tests/e2e/helpers.js` (base config + test defaults + changes), and `resetConfig()` runs before each test. Rate limits are off in e2e except in the test that checks them.
+- A new config option needs: `Config` (property, validation, `KNOWN_KEYS`, `toArray()`, `template()` with a comment), and README's table.
 - SQLite: bind integers with `PDO::PARAM_INT` when comparing against an expression without column affinity (`COALESCE(...)`, `MAX(...)`); `execute([...])` binds strings, and SQLite then compares as text.
