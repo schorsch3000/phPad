@@ -2,6 +2,10 @@
 
 This page shows everything phPad can render. The left side is the source, the right side the result; they scroll together. Nothing here can be changed. Open a new pad to try things out.
 
+[TOC]
+
+A line with only `[TOC]` becomes the table of contents above: a link to every heading in the pad.
+
 ## Text
 
 Plain paragraphs need nothing special. Line breaks inside a paragraph are joined; an empty line starts a new paragraph.

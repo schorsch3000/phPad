@@ -15,6 +15,7 @@ import sup from 'markdown-it-sup';
 import { checkboxes } from './checkboxes.js';
 import { h, icon } from './dom.js';
 import { sourceLines } from './scrollsync.js';
+import { toc } from './toc.js';
 
 const md = new MarkdownIt({ html: true, linkify: true, typographer: true });
 
@@ -62,7 +63,8 @@ md.use(footnote) // text[^1] ... [^1]: note
     .use(abbr) // *[HTML]: Hyper Text Markup Language
     .use(emoji) // :smile:
     .use(checkboxes) // [ ] and [x] anywhere, see checkboxes.js
-    .use(sourceLines); // data-line on blocks, for coupled scrolling
+    .use(sourceLines) // data-line on blocks, for coupled scrolling
+    .use(toc); // heading anchors, and [TOC] on a line of its own
 
 // :::info / :::success / :::warning / :::danger boxes, optionally with a title after the name
 for (const kind of ['info', 'success', 'warning', 'danger']) {

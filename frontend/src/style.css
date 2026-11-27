@@ -1043,6 +1043,31 @@ button.avatar {
 .markdown .task-box:disabled {
     cursor: default;
 }
+.markdown .toc {
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent-line);
+    background: var(--surface);
+    border-radius: 0 6px 6px 0;
+}
+.markdown .toc ul {
+    margin: 0;
+    padding-left: 18px;
+    list-style: none;
+}
+.markdown .toc > ul {
+    padding-left: 0;
+}
+.markdown .toc a {
+    text-decoration: none;
+}
+.markdown .toc a:hover {
+    text-decoration: underline;
+}
+.markdown .toc p {
+    margin: 0;
+    color: var(--muted);
+}
 .markdown dt {
     font-weight: 600;
     color: var(--text);

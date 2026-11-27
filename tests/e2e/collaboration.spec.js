@@ -485,6 +485,7 @@ test('the Markdown guide shows every feature, read-only, linked from the start p
     await expect(p.locator('table').first()).toBeVisible();
     await expect(p.locator('input.task-box').first()).toBeDisabled();
     await expect(p.locator('pre.code-block')).toHaveCount(4);
+    await expect(p.locator('nav.toc a').first()).toHaveText('Markdown guide');
     await expect(p.locator('pre.code-block').nth(1).locator('.code-lines')).toHaveText('100\n101');
     await expect(p.locator('.callout')).toHaveCount(4);
     await expect(p.locator('.footnotes li')).toHaveCount(2);
@@ -509,4 +510,47 @@ test('the Markdown guide shows every feature, read-only, linked from the start p
     // every pad links to it, in a new tab
     await createPad(alice.page);
     await expect(alice.page.getByRole('link', { name: 'Markdown guide' })).toHaveAttribute('target', '_blank');
+});
+
+test('[TOC] on its own line renders a linked table of contents; without it there is none', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const filler = 'Some text.\n\n'.repeat(30);
+    const text = [
+        '# Plan',
+        '',
+        '[TOC]',
+        '',
+        '## Goals',
+        filler,
+        '### Must have',
+        filler,
+        '## Goals', // same name twice: the anchors must still differ
+        filler,
+        '## Risks & `edge` cases',
+        filler,
+    ].join('\n');
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
+
+    const toc = alice.page.locator('.preview-pane nav.toc');
+    await expect(toc.locator('a')).toHaveText(['Plan', 'Goals', 'Must have', 'Goals', 'Risks & edge cases']);
+    await expect(toc.locator('> ul > li > ul > li')).toHaveCount(3); // the ## headings under # Plan
+    const hrefs = await toc.locator('a').evaluateAll((links) => links.map((a) => a.getAttribute('href')));
+    expect(new Set(hrefs).size).toBe(5);
+    for (const href of hrefs) await expect(alice.page.locator(`.preview-pane ${href}`)).toHaveCount(1);
+
+    // a link scrolls the preview to the heading, without rebuilding the view
+    await alice.page.evaluate(() => (document.querySelector('.cm-editor').dataset.marker = 'same'));
+    await toc.locator('a', { hasText: 'Risks' }).click();
+    await expect(alice.page.locator('.preview-pane h2', { hasText: 'Risks' })).toBeInViewport();
+    await expect(alice.page.locator('.cm-editor[data-marker="same"]')).toHaveCount(1);
+
+    // without [TOC] there is no table of contents
+    await alice.page.evaluate(() => {
+        const t = window.phpadSync.text;
+        const s = t.toString();
+        t.delete(s.indexOf('[TOC]'), '[TOC]'.length);
+    });
+    await expect(alice.page.locator('.preview-pane nav.toc')).toHaveCount(0);
 });
