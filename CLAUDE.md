@@ -14,7 +14,8 @@ Everything goes through the Makefile (`make` lists the targets):
 make install        # Composer + npm dev tools, pretty-php PHAR, enables the pre-commit hook
 make build          # bundle frontend/src -> htdocs/assets (not in git; up, test-e2e and deploy run it)
 make up / make down # local stack on http://localhost:8080 (passwords: user / admin)
-make check          # everything the pre-commit hook and CI run: analyse + format-check + test
+make check          # everything: analyse + format-check + test (PHPUnit and e2e)
+make pre-commit     # what the git hook runs: like check, without the e2e tests (CI runs them)
 make analyse        # lint-php, stan (PHPStan level 8), rector-check, eslint
 make test-php       # PHPUnit;  vendor/bin/phpunit --filter 'AuthTest::testAccessLevels' for one test
 make test-e2e       # Playwright, starts its own stack on :8181;  npx playwright test -g "presenter" for one
@@ -22,7 +23,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 ```
 
 - `make check` never changes source files (`test-e2e` rebuilds `htdocs/assets`, which is not in git). After editing code, run `make fix` before committing, or the pre-commit hook fails on `rector-check` / `format-check`.
-- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. Prettier skips `composer.json` and `package.json`, because Composer and npm write them.
+- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. Prettier only sees files git knows (committed or staged), so untracked notes are left alone, and it skips `composer.json` and `package.json`, because Composer and npm write them.
 
 - `dev/up` runs nginx (with nchan) and php-fpm as the current user, with configs rendered into `dev/run/`. It stops any running dev stack first, so the e2e run and a manual `dev/up` cannot run at the same time (both need the nchan publish port 8090).
 - The nchan module creates `/var/lib/nginx/body` at startup regardless of config; that folder must exist and be writable (the container image does this).

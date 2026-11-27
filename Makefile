@@ -1,7 +1,8 @@
 # phPad development tasks. `make` without a target lists them.
 #
-# The pre-commit hook (`make hooks` enables it) runs `make check`. It only checks and never changes
-# files; `make fix` applies Rector and formats everything.
+# The pre-commit hook (`make hooks` enables it) runs `make pre-commit`: static analysis, format check
+# and PHPUnit, without the end-to-end tests (CI runs those). `make check` runs everything. Neither
+# changes files; `make fix` applies Rector and formats everything.
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
@@ -16,7 +17,7 @@ PRETTY_PHP := tools/pretty-php.phar
 PHP_FILES = $(shell find app htdocs/index.php tests/php -name '*.php') $(wildcard app/bin/*)
 
 .PHONY: help install hooks build watch up down deploy \
-        check analyse lint-php stan rector-check eslint \
+        check pre-commit analyse lint-php stan rector-check eslint \
         format-check format-check-php format-check-js \
         test test-php test-e2e \
         fix rector format format-php format-js clean
@@ -43,7 +44,7 @@ $(PRETTY_PHP):
 	echo "$(PRETTY_PHP_SHA256)  $@.tmp" | sha256sum -c --quiet
 	mv $@.tmp $@
 
-hooks: ## enable the git hooks in .githooks/ (pre-commit runs `make check`)
+hooks: ## enable the git hooks in .githooks/ (pre-commit runs `make pre-commit`)
 	git config core.hooksPath .githooks
 
 # --- run ---------------------------------------------------------------------
@@ -67,6 +68,8 @@ deploy: ## build the frontend and copy htdocs/ and app/ to the server (DEPLOY_HO
 
 check: analyse format-check test ## everything: static analysis, format check, all tests
 
+pre-commit: analyse format-check test-php ## what the git hook runs: like check, without the e2e tests (CI runs those)
+
 analyse: lint-php stan rector-check eslint ## all static analysis
 
 lint-php: ## PHP syntax check
@@ -87,8 +90,9 @@ format-check: format-check-php format-check-js ## fail if anything is not format
 format-check-php: $(PRETTY_PHP)
 	php $(PRETTY_PHP) --check
 
+# Prettier only looks at files git knows (committed or staged): untracked notes are left alone
 format-check-js: node_modules
-	npx prettier --check --log-level warn .
+	git ls-files -z | xargs -0 npx prettier --check --log-level warn --ignore-unknown --no-error-on-unmatched-pattern
 
 test: test-php test-e2e ## all tests
 
@@ -111,7 +115,7 @@ format-php: $(PRETTY_PHP)
 	php $(PRETTY_PHP)
 
 format-js: node_modules
-	npx prettier --write --log-level warn .
+	git ls-files -z | xargs -0 npx prettier --write --log-level warn --ignore-unknown --no-error-on-unmatched-pattern
 
 clean: ## stop the local stack and remove test output and tool caches
 	dev/down
