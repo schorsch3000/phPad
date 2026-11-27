@@ -1,0 +1,46 @@
+# Changelog
+
+## Unreleased
+
+Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 88 ms, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to 158 KB/s. See [docs/benchmark.md](docs/benchmark.md).
+
+### Changed behaviour: please read before updating
+
+- **Config changes take up to 15 seconds to apply** when APCu is installed, because phPad caches the config. This includes removing a password: logins made with it stop working within 15 s. `PHPAD_CONFIG_CACHE_SECONDS=0` in the PHP-FPM pool reads the file on every request as before.
+- **Edits are written to the database in batches** when APCu is installed: new edits wait in PHP-FPM's memory for about 2 seconds. If PHP-FPM crashes or restarts, those seconds are lost on the server; open tabs send them back when they reconnect. `PHPAD_WRITE_BUFFER_SECONDS=0` writes every edit at once. The Docker container writes them back before it stops; before restarting PHP-FPM yourself, `curl -H 'X-Phpad-Flush: 1' https://pad.example.com/api/me` does the same.
+- **Add a cron job** that makes a request once a minute, so edits never wait longer than that when nobody else is active (not needed in Docker, its health check does it):
+    ```cron
+    * * * * * curl -fsS -o /dev/null https://pad.example.com/api/me
+    ```
+- **Links carry the title in the path:** `/p/<id>/Sprint-planning` instead of `/p/<id>#Sprint-planning`, so jumping to a section (`[TOC]`, footnotes) no longer replaces it. Old links still work and are corrected.
+- **New databases use 1 KB pages**, which cuts database writes by about three quarters. An existing database keeps its 4 KB pages; to switch, rebuild it while phPad is stopped (`sqlite3 phpad.sqlite 'PRAGMA journal_mode=DELETE; PRAGMA page_size=1024; VACUUM; PRAGMA journal_mode=WAL;'`), or start with a fresh one.
+- **Docker:** PHP publishes to nchan over a Unix socket, and update and cursor requests are no longer in the access log.
+
+### New
+
+- Open tabs give the server back edits it lost (after a crash or power cut): after a reconnect, a tab compares its document with the server's and sends what is missing.
+- A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
+- `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
+- Documentation restructured: a short README, everything else by topic in [docs/](docs/README.md).
+
+### Performance
+
+- Persistent SQLite connections under PHP-FPM: before, the database log was rewritten and deleted after nearly every request.
+- The config, the version header and the database migration check are cached in APCu.
+- SQLite's log is copied into the database after a response instead of inside one.
+- Edits are written in batches (see above).
+
+### Fixed
+
+- Checkpoint bounds were checked against all pads instead of the pad's own updates; an identical retry now returns the stored checkpoint.
+- Loading a pad reads checkpoint and updates consistently, so a checkpoint stored at the same moment cannot hide edits.
+- A failed publish to nchan is retried once, and open tabs catch up every 60 s, so a lost live message arrives within a minute.
+- Removing a password also stops live updates on connections opened with it.
+- Animated GIFs are refused with a message (only the first frame would be kept); images too large for PHP's memory limit are refused with their size instead of a server error.
+- Without APCu, rate limits for cursors and anonymous edits cost a tenth of the database writes.
+- A `# heading` inside a code block no longer counts as the pad's title.
+- The load test (`dev/loadtest.mjs`) sends cursor updates like the editor and merges retried batches like the browser.
+
+## v0.1.0
+
+First release.

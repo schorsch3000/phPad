@@ -69,6 +69,11 @@ final readonly class App
         $pads = new PadStore($db, UpdateBuffer::forDatabase($dataDir . '/phpad.sqlite', self::writeBufferSeconds()));
         // after every response: writes buffered updates soon, also those a writer's flush job left behind
         register_shutdown_function($pads->flushSoon(...));
+        // before stopping PHP-FPM (the Docker entrypoint does this): write them now, before answering.
+        // Harmless from anywhere: with nothing buffered it costs two APCu reads.
+        if (isset($_SERVER['HTTP_X_PHPAD_FLUSH'])) {
+            $pads->flushNow();
+        }
         $uploads = new Uploads($db, $dataDir . '/uploads');
         $presentations = new Presentations($db);
         $counter = new Counter($db);

@@ -23,8 +23,22 @@ printf '"%s" "phpad";\n' "$NCHAN_KEY" > /etc/nginx/nchan-keys.conf
 # housekeeping (expired images, old presentations, history thinning) every 15 minutes
 (while sleep 900; do su -s /bin/sh www-data -c "php '$APP/bin/cleanup' '$DATA'" || true; done) &
 
+# On stop (docker stop/compose down: SIGTERM), edits may still wait in PHP-FPM's memory (the write
+# buffer, about 2 s). A request with X-Phpad-Flush writes them back before it answers; only then do
+# php-fpm and nginx stop (nginx with a fast stop: a graceful one would wait for the open live
+# connections, which never end by themselves). tini passes the signal only to this script.
+stop() {
+    curl -fsS -o /dev/null --max-time 8 -H 'X-Phpad-Flush: 1' http://127.0.0.1/api/me || true
+    kill -QUIT "$fpm" 2> /dev/null && wait "$fpm"
+    kill -TERM "$web" 2> /dev/null && wait "$web"
+    exit 0
+}
+trap stop TERM INT
+
 rm -f /run/nchan/pub.sock # left over if the container was stopped hard; nginx creates it anew
 php-fpm8.4 --nodaemonize &
+fpm=$!
 nginx -g 'daemon off;' &
+web=$!
 wait -n
 exit $?

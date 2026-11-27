@@ -70,6 +70,8 @@ Auth:
 - `POST /api/logout`
 - `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token and the upload mode. Also the health check.
 
+Any request with the header `X-Phpad-Flush` first writes back the write buffer (see [Storage](storage.md#write-buffer)).
+
 Pads:
 
 - `POST /api/pads` (write) — creates a pad and returns its id.

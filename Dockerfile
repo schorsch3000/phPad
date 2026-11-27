@@ -47,5 +47,5 @@ VOLUME /data
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD curl -fsS -o /dev/null http://127.0.0.1/api/me || exit 1
 
-# tini -g: stop signals reach nginx and php-fpm, too
-ENTRYPOINT ["tini", "-g", "--", "/usr/local/bin/phpad-entrypoint"]
+# tini forwards stop signals to the entrypoint only: it writes back buffered edits, then stops php-fpm and nginx in order
+ENTRYPOINT ["tini", "--", "/usr/local/bin/phpad-entrypoint"]

@@ -130,4 +130,16 @@ final class UpdateBufferTest extends TestCase
             PHP);
         self::assertSame([true, 1, true], $r);
     }
+
+    public function testFlushNowWritesAtOnce(): void
+    {
+        $r = $this->php(<<<'PHP_WRAP'
+            $id = $pads->create(1);
+            $pads->appendUpdates($id, ['one'], 1);
+            $t = microtime(true);
+            $pads->flushNow();                        // what X-Phpad-Flush does, before PHP-FPM stops
+            echo json_encode([count($stored->load($id)['updates']), microtime(true) - $t < 0.1]);
+            PHP_WRAP);
+        self::assertSame([1, true], $r);
+    }
 }

@@ -41,6 +41,12 @@ Or stop PHP-FPM first and copy `phpad.sqlite` together with any `phpad.sqlite-wa
 
 With APCu, new edits wait in PHP-FPM's memory for about 2 seconds before they are written to the database together. If PHP-FPM restarts or crashes, those seconds are lost on the server. On a power cut, the database itself can also lose its last commits (up to about 30 s), because it does not force every write to disk. Open tabs get them back: after a reconnect, a tab compares its document with the server's and sends what is missing. Only edits that no open tab has any more are gone. Set `PHPAD_WRITE_BUFFER_SECONDS=0` to write every edit at once. Details: [Storage](storage.md).
 
+Before restarting PHP-FPM yourself, let phPad write back what is waiting (the Docker container does this on its own):
+
+```bash
+curl -fsS -o /dev/null -H 'X-Phpad-Flush: 1' https://pad.example.com/api/me
+```
+
 ## Troubleshooting
 
 | Symptom                                                                                             | Cause and fix                                                                                                                                                                                                                                                              |

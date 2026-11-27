@@ -254,6 +254,14 @@ final readonly class PadStore
     }
 
     /**
+     * With a buffer, writes waiting updates now (before stopping PHP-FPM).
+     */
+    public function flushNow(): void
+    {
+        $this->buffer?->flushIfWaiting($this->db);
+    }
+
+    /**
      * After any response: with a buffer, makes sure waiting updates are written soon (UpdateBuffer::flushSoon()).
      */
     public function flushSoon(): void

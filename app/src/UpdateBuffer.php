@@ -138,6 +138,16 @@ final readonly class UpdateBuffer
     }
 
     /**
+     * Writes waiting updates now, waiting for a flush another worker is running.
+     */
+    public function flushIfWaiting(PDO $db): void
+    {
+        if ($this->hasUnflushed()) {
+            $this->flush($db);
+        }
+    }
+
+    /**
      * Call after any response: if updates are waiting, the first request takes the job, waits $interval and
      * flushes, as long as new updates keep arriving (for a bounded number of rounds). Any request does it,
      * so a periodic request (Docker's health check, a cron job with curl) writes back what was left when
