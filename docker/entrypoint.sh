@@ -4,7 +4,7 @@
 set -euo pipefail
 
 APP=/srv/phpad/app
-DATA=/srv/phpad/app_data
+DATA="$PHPAD_DATA_DIR" # /data, set in the Dockerfile
 
 mkdir -p "$DATA"
 [ -f "$DATA/config.json" ] || php "$APP/bin/init-config" "$DATA"

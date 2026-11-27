@@ -1,4 +1,4 @@
-# phPad in one container: nginx with nchan, PHP-FPM, SQLite. app_data (config, database, images) is a volume.
+# phPad in one container: nginx with nchan, PHP-FPM, SQLite. /data (config, database, images) is the volume.
 # See docker-compose.yml and the README section "Docker".
 
 # --- frontend build (Node is not needed at runtime) ---------------------------------------------
@@ -32,11 +32,13 @@ COPY docker/apply-env.php /usr/local/lib/phpad/apply-env.php
 COPY docker/entrypoint.sh /usr/local/bin/phpad-entrypoint
 
 WORKDIR /srv/phpad
+# the data folder lives outside the app: phPad and its CLI scripts find it through PHPAD_DATA_DIR
+ENV PHPAD_DATA_DIR=/data
 COPY app app
 COPY htdocs/index.php htdocs/index.php
 COPY --from=frontend /src/htdocs/assets htdocs/assets
 
-VOLUME /srv/phpad/app_data
+VOLUME /data
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD curl -fsS -o /dev/null http://127.0.0.1/api/me || exit 1
 

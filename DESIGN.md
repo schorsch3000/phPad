@@ -129,7 +129,7 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 
 ## Docker
 
-- `Dockerfile`: a Node stage builds the frontend; the runtime image is Debian trixie with nginx + libnginx-mod-nchan, PHP-FPM 8.4 and tini, in the same three-folder layout under `/srv/phpad` (`app_data` is a volume).
+- `Dockerfile`: a Node stage builds the frontend; the runtime image is Debian trixie with nginx + libnginx-mod-nchan, PHP-FPM 8.4 and tini, with `htdocs/` and `app/` under `/srv/phpad` and the data folder at `/data` (`PHPAD_DATA_DIR`, a volume; `docker-compose.yml` bind-mounts `./data`).
 - `docker/entrypoint.sh`: creates `config.json` on the first start, applies `PHPAD_*` environment variables on every start (`docker/apply-env.php`: passwords are added if no existing hash matches, never removed), runs migrations, generates a fresh `NCHAN_KEY` per start (nginx and PHP only talk inside the container), runs housekeeping every 15 minutes, then php-fpm and nginx. If either exits, the container exits.
 - nginx uses the production nchan configs from `dev/nginx/` unchanged plus `docker/site.conf` (real client IP from private-network proxies, `X-Accel-Buffering: no` on the SSE responses only).
 - The login cookie is `Secure` only when the request came over HTTPS (directly or `X-Forwarded-Proto: https`), so the container also works over plain HTTP on a LAN.

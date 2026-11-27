@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-// Applies the container's environment to app_data/config.json at every start (creating it on the first):
+// Applies the container's environment to /data/config.json at every start (the entrypoint creates it on the first):
 //   PHPAD_ADMIN_PASSWORD, PHPAD_USER_PASSWORD  the password is made valid (a hash is added if none matches);
 //                                              other passwords stay, so rotation still works
 //   PHPAD_ACCESS                               public | public-read | private
 //   PHPAD_UPLOADS                              off | on | expire
 //   PHPAD_CODE_THEME                           dracula | github | one | solarized | nord | monokai | gruvbox
-// Everything else is edited in config.json itself (it is in the app_data volume).
+// Everything else is edited in config.json itself (./data next to docker-compose.yml).
 
 $file = $argv[1];
 $config = json_decode((string) file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);

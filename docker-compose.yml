@@ -4,7 +4,7 @@
 #   PHPAD_USER_PASSWORD=…    (optional: a password that can edit but not administrate)
 #
 # then `docker compose up -d` and open http://localhost:8080. For HTTPS, put a reverse proxy in front
-# (it should send X-Forwarded-Proto). Config, database and images live in the phpad-data volume;
+# (it should send X-Forwarded-Proto). Config, database and images live in ./data next to this file;
 # config.json there can be edited, the settings below are applied on every start.
 services:
   phpad:
@@ -20,7 +20,4 @@ services:
       PHPAD_UPLOADS: 'on' # off | on | expire
       # PHPAD_CODE_THEME: dracula
     volumes:
-      - phpad-data:/srv/phpad/app_data
-
-volumes:
-  phpad-data:
+      - ./data:/data
