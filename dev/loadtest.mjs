@@ -1,7 +1,9 @@
 // Load test for a running phPad. Simulated people behave like the browser: each keeps a real Yjs
-// document and an SSE connection, types in bursts (one POST per 100 ms batch, keystrokes as steps)
-// and sends cursor (awareness) updates with each batch. Measured per stage: POST latency, the time
-// until a keystroke reaches every other participant, errors, and whether all documents end equal.
+// document and an SSE connection, puts the cursor somewhere and types a burst there (one POST per
+// 100 ms batch, keystrokes as steps). Like the editor, it sends a cursor (awareness) update only when
+// the cursor moved: typing keeps the cursor's relative position, so a burst costs one cursor update.
+// Measured per stage: POST latency, the time until a keystroke reaches every other participant,
+// errors, and whether all documents end equal (live, and after a catch-up like the browser's).
 //
 //   PHPAD_URL=https://pads.example.com PHPAD_PASSWORD=… [PHPAD_ADMIN_PASSWORD=…] node dev/loadtest.mjs [stages]
 //
@@ -154,27 +156,44 @@ class Person {
         const batch = this.pending;
         this.pending = [];
         const first = batch[0].at;
-        const steps = batch.map((p) => ({ t: Math.round(p.at - first), u: b64(p.update) }));
+        // like the browser (sync.js): a long or big batch (retries piled up) is sent as one merged step,
+        // the server accepts offsets up to 5 s only
+        const span = batch[batch.length - 1].at - first;
+        const steps =
+            batch.length > 100 || span > 3000
+                ? [{ t: 0, u: b64(Y.mergeUpdates(batch.map((p) => p.update))) }]
+                : batch.map((p) => ({ t: Math.round(p.at - first), u: b64(p.update) }));
         const sentAt = now();
         const data = await this.post(`/api/pads/${this.padId}/updates`, { steps }, 'update');
         if (data) this.stage.sent.set(`${this.clientId}:${data.seq}`, sentAt);
         else this.pending = batch.concat(this.pending); // like the browser: keep the edits and send them again
-        // like the browser: the cursor moved, so an awareness update follows, at most every 250 ms
-        if (now() - (this.awarenessAt ?? 0) >= 250) {
+        // like the browser: if the cursor moved, an awareness update follows, at most every 250 ms
+        if (this.cursorMoved && now() - (this.awarenessAt ?? 0) >= 250) {
+            this.cursorMoved = false;
             this.awarenessAt = now();
             const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
             await this.post(`/api/pads/${this.padId}/awareness`, { data: b64(update) }, 'awareness');
         }
     }
 
-    /** Bursts of typing (about 8 characters per second) with pauses, one POST per 100 ms batch. */
+    /** Puts the cursor at a random place, like a click; the editor sends that as an awareness update. */
+    moveCursor() {
+        const pos = Math.floor(Math.random() * (this.text.length + 1));
+        const rel = Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(this.text, pos));
+        this.awareness.setLocalStateField('cursor', { anchor: rel, head: rel });
+        this.cursorMoved = true;
+        return pos;
+    }
+
+    /** Bursts of typing (about 8 characters per second) at one place, with pauses; one POST per 100 ms batch. */
     async type() {
         await sleep(Math.random() * 2000);
         while (this.running) {
             const burst = 10 + Math.floor(Math.random() * 30);
+            let pos = this.moveCursor();
             for (let i = 0; i < burst && this.running; i++) {
-                const pos = Math.floor(Math.random() * (this.text.length + 1));
-                this.text.insert(pos, 'abcdefghij'[i % 10]);
+                pos = Math.min(pos, this.text.length); // others may have deleted around us (they only insert here)
+                this.text.insert(pos++, 'abcdefghij'[i % 10]);
                 await sleep(80 + Math.random() * 90);
                 if (now() - (this.lastFlush ?? 0) >= 100) {
                     this.lastFlush = now();
@@ -192,6 +211,15 @@ class Person {
             await this.flush();
             if (this.pending.length) await sleep(500);
         }
+    }
+
+    /** A full load, like the browser's catch-up (on reconnect and every 60 s); Yjs skips what it has. */
+    async catchUp() {
+        const res = await fetch(`${BASE}/api/pads/${this.padId}`, { headers: this.headers() });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.checkpoint) Y.applyUpdate(this.doc, unb64(data.checkpoint.state), 'remote');
+        for (const u of data.updates) Y.applyUpdate(this.doc, unb64(u.data), 'remote');
     }
 
     stop() {
@@ -244,12 +272,14 @@ async function runStage({ people, pads }, auth, createdPads) {
     await sleep(3000); // let the last messages arrive
     crowd.forEach((p) => p.stop());
 
-    // every participant of a pad must end with the same text
-    let diverged = 0;
-    for (const id of padIds) {
-        const texts = new Set(crowd.filter((p) => p.padId === id).map((p) => p.text.toString()));
-        if (texts.size > 1) diverged++;
-    }
+    // every participant of a pad must end with the same text: live (lost live messages show here), and
+    // after a catch-up like the browser's (nothing may be lost from what the server stored)
+    const divergedPads = () =>
+        padIds.filter((id) => new Set(crowd.filter((p) => p.padId === id).map((p) => p.text.toString())).size > 1)
+            .length;
+    const diverged = divergedPads();
+    await Promise.all(crowd.map((p) => p.catchUp().catch(() => {})));
+    const divergedAfterCatchUp = divergedPads();
     const seconds = (now() - started) / 1000;
     return {
         people,
@@ -258,6 +288,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         stage,
         delivery: deliveryStats(stage),
         diverged,
+        divergedAfterCatchUp,
         aborted,
         chars: crowd[0].text.length,
     };
@@ -301,6 +332,7 @@ async function main() {
                 '429 awareness': r.stage.limited.awareness,
                 '429 update': r.stage.limited.update,
                 diverged: r.diverged,
+                'diverged after catch-up': r.divergedAfterCatchUp,
             };
             rows.push(row);
             console.log(r.aborted ? `ABORTED (${r.aborted})` : 'done');
@@ -333,7 +365,9 @@ async function main() {
     }
 }
 
-main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-});
+main()
+    .then(() => process.exit(0)) // open keep-alive connections would keep Node running
+    .catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
