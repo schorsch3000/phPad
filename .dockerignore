@@ -1,0 +1,10 @@
+# only what the Dockerfile copies is needed; keep secrets and local data out of the build context
+*
+!package.json
+!package-lock.json
+!frontend/
+!app/
+!htdocs/index.php
+!dev/nginx/nchan.conf
+!dev/nginx/nchan-sub.conf
+!docker/

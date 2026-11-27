@@ -1,0 +1,26 @@
+# phPad with Docker Compose. Put the passwords into a .env file next to this one:
+#
+#   PHPAD_ADMIN_PASSWORD=…   (required)
+#   PHPAD_USER_PASSWORD=…    (optional: a password that can edit but not administrate)
+#
+# then `docker compose up -d` and open http://localhost:8080. For HTTPS, put a reverse proxy in front
+# (it should send X-Forwarded-Proto). Config, database and images live in the phpad-data volume;
+# config.json there can be edited, the settings below are applied on every start.
+services:
+  phpad:
+    image: ghcr.io/schorsch3000/phpad:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - '8080:80'
+    environment:
+      PHPAD_ADMIN_PASSWORD: ${PHPAD_ADMIN_PASSWORD:?set PHPAD_ADMIN_PASSWORD in .env}
+      PHPAD_USER_PASSWORD: ${PHPAD_USER_PASSWORD:-}
+      PHPAD_ACCESS: public-read # public | public-read | private
+      PHPAD_UPLOADS: 'on' # off | on | expire
+      # PHPAD_CODE_THEME: dracula
+    volumes:
+      - phpad-data:/srv/phpad/app_data
+
+volumes:
+  phpad-data:

@@ -120,6 +120,28 @@ The job deletes expired images and old presentations, and thins out old history 
 
 Open the site, log in with a password, create a pad, and open it in a second browser (or a private window). Typing in one window should show up in the other immediately.
 
+## Docker
+
+Instead of the manual installation above, phPad also runs as a single container (nginx with nchan, PHP-FPM and SQLite inside):
+
+```bash
+mkdir phpad && cd phpad
+curl -O https://raw.githubusercontent.com/schorsch3000/phpad/main/docker-compose.yml
+echo 'PHPAD_ADMIN_PASSWORD=choose-a-long-password' > .env
+docker compose up -d
+```
+
+Then open http://localhost:8080 and log in with that password. To build the image yourself from a checkout, use `docker compose up -d --build`.
+
+- **Settings** from the environment (in `docker-compose.yml` or `.env`) are applied at every start:
+    - `PHPAD_ADMIN_PASSWORD` (required), `PHPAD_USER_PASSWORD` (optional): made valid; passwords added earlier stay valid until removed from `config.json`
+    - `PHPAD_ACCESS` (`public`, `public-read`, `private`), `PHPAD_UPLOADS` (`off`, `on`, `expire`), `PHPAD_CODE_THEME`
+- **Everything else** is in `config.json` in the `phpad-data` volume (with the database and the images). Check it with `docker compose exec phpad php app/bin/check-config`.
+- **HTTPS:** put a reverse proxy in front (Caddy, Traefik, nginx) that sends `X-Forwarded-Proto` and `X-Forwarded-For`. Live updates are Server-Sent Events: the proxy must not buffer responses (Caddy and Traefik don't; for nginx as proxy, the container marks the live connection with `X-Accel-Buffering: no`).
+- **Updates:** `docker compose pull && docker compose up -d`. Open browser tabs reload by themselves.
+- **Backups:** back up the volume, for example with the container stopped (for a consistent database copy): `docker compose stop && docker run --rm -v phpad_phpad-data:/data -v "$PWD":/backup debian:trixie-slim tar czf /backup/phpad-data.tgz -C /data . && docker compose start`.
+- The image logs to stdout (`docker compose logs`) and runs the housekeeping every 15 minutes itself.
+
 ## Configuration (`app_data/config.json`)
 
 ```json

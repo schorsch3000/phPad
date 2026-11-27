@@ -14,7 +14,7 @@ PRETTY_PHP_VERSION := v0.4.95
 PRETTY_PHP_SHA256 := e2b334c6f3621ab99e90e0293f706cb4a5e25081ec12469dcad8c7ca1b7bc2e8
 PRETTY_PHP := tools/pretty-php.phar
 
-PHP_FILES = $(shell find app htdocs/index.php tests/php -name '*.php') $(wildcard app/bin/*)
+PHP_FILES = $(shell find app htdocs/index.php tests/php docker -name '*.php') $(wildcard app/bin/*)
 
 .PHONY: help install hooks build watch up down deploy \
         check pre-commit analyse lint-php stan rector-check eslint \

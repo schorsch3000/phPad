@@ -231,10 +231,19 @@ final readonly class App
         setcookie(Auth::COOKIE, $value, [
             'expires' => $expires,
             'path' => '/',
-            'secure' => true,  // browsers also accept Secure cookies on http://localhost
+            // Secure whenever the browser talks HTTPS, also through a TLS-terminating proxy. Over plain
+            // HTTP (e.g. the Docker image on a LAN address) a Secure cookie would be dropped by the browser.
+            'secure' => $this->isHttps(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
+    }
+
+    private function isHttps(): bool
+    {
+        $https = $_SERVER['HTTPS'] ?? '';
+        $forwarded = strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        return ($https !== '' && $https !== 'off') || $forwarded === 'https';
     }
 
     private function checkCsrf(): void

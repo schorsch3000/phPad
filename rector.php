@@ -10,6 +10,7 @@ return RectorConfig::configure()
     ->withPaths([
         __DIR__ . '/app',
         __DIR__ . '/htdocs/index.php',
+        __DIR__ . '/docker',
         __DIR__ . '/tests/php',
     ])
     ->withFileExtensions(['php'])

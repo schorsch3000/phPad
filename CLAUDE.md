@@ -54,6 +54,8 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 
 **Auth (`Auth`):** no sessions. The login cookie is `role.key_id.issued_at.mac`, with the HMAC keyed by `server_secret` and bound to the password hash used to log in. Removing that hash from `config.json` invalidates the cookie. The CSRF token is derived from the cookie MAC. The access level (`public`, `public-read`, `private`) applies to the whole server.
 
+**Docker:** `Dockerfile`, `docker/` and `docker-compose.yml`; see DESIGN.md. Docker is not available in the dev container: check config changes with `nginx -t` / `php-fpm8.4 -t` on rewritten copies, and `docker/smoke-test.sh` against `make up`; CI builds and smoke-tests the real image.
+
 **Rate limits:** `Counter` uses APCu when available, else the SQLite `counters` table.
 
 ## Conventions

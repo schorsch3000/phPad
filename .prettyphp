@@ -3,7 +3,8 @@
         "app",
         "htdocs/index.php",
         "tests/php",
-        "rector.php"
+        "rector.php",
+        "docker"
     ],
     "includeIfPhp": true,
     "psr12": true
