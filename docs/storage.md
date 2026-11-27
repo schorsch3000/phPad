@@ -20,6 +20,8 @@ Everything lives in one SQLite file, `app_data/phpad.sqlite`, plus `uploads/` fo
 
 ## Write buffer
 
+APCu is shared by everything running under the same PHP-FPM master, other users' pools included; phPad's entries are not protected against them (see [Installation](installation.md#apcu-and-other-users)). That is fine for Docker and for servers where only the operator can run PHP code, which is what phPad assumes.
+
 With APCu, `app/src/UpdateBuffer.php` keeps new updates in APCu instead of committing each POST: one commit per edit cost about a third of an edit's CPU and most of the SD card writes on a Raspberry Pi.
 
 - **Append:** under a short APCu lock, the next numbers come from an APCu counter, each update is stored as its own entry, then the "committed" counter is raised. The POST publishes and answers without touching SQLite.

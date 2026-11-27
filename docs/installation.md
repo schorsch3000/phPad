@@ -6,7 +6,7 @@ This page installs phPad on a web server with nginx (with the nchan module) and 
 
 - **nginx with the nchan module** (Debian/Ubuntu: `libnginx-mod-nchan`). nchan's publish server must be set up as in `dev/nginx/nchan.conf`, with a publish key for your domain, and the vhost must include `dev/nginx/nchan-sub.conf` (installed as `snippets/nchan-sub.conf`).
 - **PHP 8.4 with PHP-FPM** and the extensions `pdo_sqlite`, `gd` (with PNG, JPEG, GIF and WebP support), `curl` and `mbstring`.
-- **Recommended: APCu** (`php8.4-apcu`). With it, phPad caches its config, batches database writes and keeps rate-limit counters in memory. Without it everything still works, with noticeably more database work, which matters with more than a handful of people.
+- **Recommended: APCu** (`php8.4-apcu`). With it, phPad caches its config, batches database writes and keeps rate-limit counters in memory. Without it everything still works, with noticeably more database work, which matters with more than a handful of people. **But only if nobody else can run PHP code under the same PHP-FPM master process:** see [APCu and other users](#apcu-and-other-users).
 - **SSH access with rsync**, for deploying from a checkout of this repository.
 - **On the machine you deploy from:** `make`, Node.js 20+ and npm. The deploy builds the JavaScript and CSS there; the built files are not part of the repository.
 
@@ -135,3 +135,22 @@ Make sure the PHP-FPM user can write to `app_data/`. phPad creates the database 
 ## 7. Check
 
 Open the site, log in with a password, create a pad, and open it in a second browser (or a private window). Typing in one window should show up in the other immediately. If not, see [Troubleshooting](operations.md#troubleshooting).
+
+## APCu and other users
+
+APCu's memory belongs to the PHP-FPM **master** process and is shared by all its pools: separate pools, sockets and Linux users do not separate it. Any PHP code running under the same master can read and change every entry. phPad keeps in APCu:
+
+- the whole config, including `server_secret` and the password hashes (for 15 seconds at a time),
+- new edits of every pad (for about 2 seconds, the write buffer),
+- the rate-limit counters.
+
+Whoever can read the config can forge an admin login (with `server_secret`), and whoever can write it can change who may do what; with the write buffer, edits can be read or injected.
+
+This does not matter when only you can run PHP code under that master: the Docker image (its own PHP-FPM), your own server, or a host that gives each customer their own PHP-FPM master. It does matter on shared hosting where one PHP-FPM master serves several customers (one master per PHP version, with a pool per customer, is a common setup): there, do not enable APCu for phPad, or switch off what it keeps there:
+
+```ini
+env[PHPAD_CONFIG_CACHE_SECONDS] = 0   ; read config.php on every request
+env[PHPAD_WRITE_BUFFER_SECONDS] = 0   ; write every edit at once
+```
+
+The rate-limit counters stay in APCu as long as it is enabled; someone else could only raise or reset phPad's limits with them.

@@ -68,7 +68,7 @@ Set in the PHP-FPM pool (`env[NAME] = value`), or for Docker in `docker-compose.
 For developers; see also [Architecture](architecture.md).
 
 - `app/bin/init-config` writes the file from `Config::template()`. `Config::fromDataDir()` reads it; `opcache_invalidate()` before the `require` makes edits apply, also with `opcache.validate_timestamps=0`. A syntax error becomes "config.php line N: …".
-- With APCu, `App::configAndVersion()` keeps the loaded config and the version fingerprint for 15 s (`PHPAD_CONFIG_CACHE_SECONDS`; 0 in the dev stack, where the tests rewrite the config) without looking at the files. Compiling `config.php` again plus the fingerprint cost about a fifth of a keystroke's CPU time on a Raspberry Pi. Config edits, revoked passwords and deploys therefore take up to 15 s to apply.
+- With APCu, `App::configAndVersion()` keeps the loaded config (including `server_secret` and the password hashes; see [APCu and other users](installation.md#apcu-and-other-users)) and the version fingerprint for 15 s (`PHPAD_CONFIG_CACHE_SECONDS`; 0 in the dev stack, where the tests rewrite the config) without looking at the files. Compiling `config.php` again plus the fingerprint cost about a fifth of a keystroke's CPU time on a Raspberry Pi. Config edits, revoked passwords and deploys therefore take up to 15 s to apply.
 - `overrides.json` next to it is machine-written (the Docker entrypoint, from `PHPAD_*` variables) and wins over `config.php`; password lists are combined. So no tool ever rewrites the commented file.
 - Unknown keys produce warnings (`check-config`, and the PHP log on page loads).
 - A new option needs: `Config` (property, validation, `KNOWN_KEYS`, `toArray()`, `template()` with a comment), and the table above.
