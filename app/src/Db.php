@@ -11,12 +11,31 @@ use PDO;
  */
 final class Db
 {
-    public static function open(string $file, string $migrationsDir): PDO
+    /**
+     * @param bool|null $persistent keep the connection open across requests; by default only under PHP-FPM
+     */
+    public static function open(string $file, string $migrationsDir, ?bool $persistent = null): PDO
     {
-        $pdo = new PDO('sqlite:' . $file, options: [
+        $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]);
+        ];
+        // SQLite checkpoints and deletes the WAL whenever the last connection closes. Without persistent
+        // connections that happened at the end of nearly every request: the WAL was created, copied into
+        // the database and synced per edit (~50 KB written per keystroke batch, 1.6 MB/s with 5 people on
+        // a Raspberry Pi). Each FPM worker now keeps its connection, so the WAL stays and SQLite
+        // checkpoints every 1000 pages. The key contains the file's inode: a database file replaced on
+        // disk gets new connections instead of old ones writing to the deleted file.
+        if ($persistent ?? PHP_SAPI === 'fpm-fcgi') {
+            clearstatcache(true, $file);
+            $options[PDO::ATTR_PERSISTENT] = 'phpad-' . (is_file($file) ? fileinode($file) : 'new');
+        }
+        $pdo = new PDO('sqlite:' . $file, options: $options);
+        if (isset($options[PDO::ATTR_PERSISTENT])) {
+            // a request that died inside a transaction (fatal error, time limit) must not leave the next
+            // request on this worker inside it, holding the write lock
+            register_shutdown_function(self::rollBackLeftover(...), $pdo);
+        }
         $pdo->exec('PRAGMA busy_timeout = 5000');
         $pdo->exec('PRAGMA journal_mode = WAL');
         // In WAL mode NORMAL is crash-safe (no corruption); it skips the fsync on every commit, which made
@@ -59,6 +78,18 @@ final class Db
         } catch (\Throwable $e) {
             $pdo->exec('ROLLBACK');
             throw $e;
+        }
+    }
+
+    /**
+     * Rolls back a transaction that is still open (BEGIN via exec(), so PDO does not track it).
+     */
+    public static function rollBackLeftover(PDO $pdo): void
+    {
+        try {
+            $pdo->exec('ROLLBACK');
+        } catch (\PDOException) {
+            // no transaction was open: the normal case
         }
     }
 

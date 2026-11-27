@@ -151,6 +151,13 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 
 The database uses WAL mode with `synchronous = NORMAL` (crash-safe in WAL; no fsync per commit, which on a slow shared-hosting disk had capped the server at ~20 writes per second) and a 5 s `busy_timeout`, so parallel requests wait instead of failing. If the lock is still busy after that, the API answers 503 and the browser retries; `pads.updated_at` is written at most once a minute per pad. `dev/loadtest.mjs` is a load test against a running instance.
 
+Under PHP-FPM the connections are persistent, one per worker (`Db::open()`). SQLite checkpoints and deletes the WAL when the last connection closes, and with a connection per request that happened at the end of nearly every request, so WAL mode never batched anything: on a Raspberry Pi, 5 people typing caused 1.6 MB/s of SD card writes. With persistent connections the WAL stays and SQLite checkpoints every 1000 pages. Two guards come with it:
+
+- The persistent key contains the database file's inode, so a file replaced on disk (a restored backup) gets new connections.
+- A shutdown function rolls back a transaction a request left open (a fatal error or the time limit inside `BEGIN`), so the worker's next request does not start inside it while holding the write lock.
+
+CLI scripts and the tests use ordinary connections.
+
 ```sql
 pads          (id TEXT PRIMARY KEY, title TEXT, created_at INT, updated_at INT)
 updates       (seq INTEGER PRIMARY KEY AUTOINCREMENT, pad_id TEXT, data BLOB, created_at INT)
