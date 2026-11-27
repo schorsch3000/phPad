@@ -2,7 +2,7 @@
 // Usage: node frontend/build.mjs [--watch]
 //
 // Every file name carries a content hash, so the files can be cached "forever" (see the nginx
-// /assets/ location in the README). htdocs/assets/manifest.json tells PHP the current names of
+// /assets/ location in docs/installation.md). htdocs/assets/manifest.json tells PHP the current names of
 // the entry script and stylesheet. The editor code is a separate chunk that the start page preloads.
 import * as esbuild from 'esbuild';
 import { rmSync, writeFileSync } from 'node:fs';

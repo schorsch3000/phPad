@@ -1,5 +1,5 @@
 # phPad in one container: nginx with nchan, PHP-FPM, SQLite. /data (config, database, images) is the volume.
-# See docker-compose.yml and the README section "Docker".
+# See docker-compose.yml and docs/docker.md.
 
 # --- frontend build (Node is not needed at runtime) ---------------------------------------------
 FROM node:22-bookworm-slim AS frontend

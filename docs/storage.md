@@ -1,0 +1,60 @@
+# Storage
+
+Everything lives in one SQLite file, `app_data/phpad.sqlite`, plus `uploads/` for images. With APCu, new edits wait in memory for a moment first (the write buffer).
+
+## SQLite settings
+
+`app/src/Db.php`:
+
+- **WAL mode with `synchronous = NORMAL`**: crash-safe in WAL (no corruption), without an fsync per commit, which on a slow disk had capped the server at ~20 writes per second. A power cut can lose the last commits, which then never reached the other clients either.
+- **`busy_timeout` 5 s**, so parallel requests wait instead of failing. If the lock is still busy after that, the API answers 503 and the browser retries.
+- **Persistent connections under PHP-FPM**, one per worker. SQLite checkpoints and deletes the WAL when the last connection closes, and with a connection per request that happened at the end of nearly every request, so WAL mode never batched anything (on a Raspberry Pi, 5 people typing caused 1.6 MB/s of SD card writes). Two guards come with it:
+    - The persistent key contains the database file's inode, so a file replaced on disk (a restored backup) gets new connections.
+    - A shutdown function rolls back a transaction a request left open (a fatal error or the time limit inside `BEGIN`), so the worker's next request does not start inside it while holding the write lock.
+    - CLI scripts and the tests use ordinary connections.
+- **Checkpoints after the response:** SQLite's automatic WAL checkpoint runs inside the commit that crosses the limit, so one unlucky request waited for copying the WAL into the database file. Under PHP-FPM it is only a backstop at 10000 pages; about every 200th POST sends its response first (`fastcgi_finish_request()`) and then runs `PRAGMA wal_checkpoint(PASSIVE)` (`Db::checkpointSometimes()`).
+- **1 KB pages** for new databases: each commit appends every page it changed to the WAL, about five for a stored keystroke batch (table, index, `sqlite_sequence`), so 4 KB pages meant about 22 KB written per edit. An existing database keeps its page size; `VACUUM` outside WAL mode would change it.
+- **Migrations** (`app/migrations/NNN_name.sql`) only add; they never drop data. A schema change goes in a new numbered file. With APCu, the migration check (a `glob()` plus a SELECT) runs once per database file (inode) and migrations folder (mtime) instead of on every request. A deploy that adds a migration changes the folder's mtime; a folder changed within the last two seconds is not trusted yet, because mtime has whole seconds and another file may follow in the same second.
+- `pads.updated_at` is written at most once a minute per pad.
+- Bind integers with `PDO::PARAM_INT` when comparing against an expression without column affinity (`COALESCE(...)`, `MAX(...)`): `execute([...])` binds strings, and SQLite then compares as text.
+
+## Write buffer
+
+With APCu, `app/src/UpdateBuffer.php` keeps new updates in APCu instead of committing each POST: one commit per edit cost about a third of an edit's CPU and most of the SD card writes on a Raspberry Pi.
+
+- **Append:** under a short APCu lock, the next numbers come from an APCu counter, each update is stored as its own entry, then the "committed" counter is raised. The POST publishes and answers without touching SQLite.
+- **Numbers** stay global and are never reused: the buffer reserves them in blocks of 1,000,000 in `sqlite_sequence`, so after an APCu restart counting continues above every number given out before, including lost ones.
+- **Reading** (`PadStore::load()`): first the committed counter, then the pad's buffered entries up to it, then SQLite as before, merged by seq. A flush commits to SQLite before it removes entries from APCu, so an entry is always in one of the two places a reader looks, and readers see a prefix of the numbers (a writer stores its entries before it raises the counter).
+- **Flush:** after any response, if updates are waiting, the first request takes the job (an APCu flag), waits 2 s (`PHPAD_WRITE_BUFFER_SECONDS`), writes everything in one transaction (`INSERT OR IGNORE` with the explicit numbers; updates of pads deleted meanwhile are dropped) and repeats while more arrive, for at most 10 rounds. Because any request does this, a periodic request (Docker's health check every 30 s, a cron job with curl) writes back what a writer's job left. Checkpoints and pad deletes flush first.
+- **APCu full:** the updates go straight to SQLite, under the lock and with their numbers.
+- **Price:** if PHP-FPM restarts or crashes, the last seconds of edits are lost; browsers do not send them again. Without APCu, or with `PHPAD_WRITE_BUFFER_SECONDS=0`, each POST commits as before.
+
+## What a crash loses
+
+| What goes down                  | Lost                                                                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| nginx or nchan                  | nothing: edits are stored before they are published, and browsers catch up when they reconnect                                      |
+| PHP-FPM (restart, crash, OOM)   | up to about 2 s with the write buffer; nothing without it                                                                           |
+| the machine (power cut, kernel) | up to about 30 s: with `synchronous=NORMAL`, commits are in the kernel's page cache until it writes them out, plus the buffer's 2 s |
+
+The browser only loads on reconnect; it does not send its own state back, so edits lost on the server are not restored from open tabs.
+
+## Data model
+
+```sql
+pads          (id TEXT PRIMARY KEY, title TEXT, created_at INT, updated_at INT)
+updates       (seq INTEGER PRIMARY KEY AUTOINCREMENT, pad_id TEXT, data BLOB, created_at INT)
+              -- index (pad_id, seq)
+checkpoints   (id INTEGER PRIMARY KEY, pad_id TEXT, upto_seq INT, state BLOB, text TEXT,
+               kind TEXT,            -- 'auto' | 'restore'
+               created_at INT)
+uploads       (id TEXT PRIMARY KEY, pad_id TEXT, mime TEXT, bytes INT, created_at INT, expires_at INT NULL)
+presentations (id TEXT PRIMARY KEY, pad_id TEXT, control_hash TEXT, slide INT,
+               heartbeat_at INT, created_at INT, ended_at INT NULL)
+counters      (rate limits without APCu)
+schema_version(version INT)
+```
+
+- A pad's current document is its newest checkpoint `state` plus every `updates` row with `seq > upto_seq` (plus what is still in the write buffer).
+- Deleting a pad removes the rows in all tables and the image files.
+- `AUTOINCREMENT` matters: sequence numbers must never be reused after checkpoints delete updates.

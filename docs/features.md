@@ -1,0 +1,66 @@
+# Features
+
+How phPad's features work, for developers. What users can type is in [Writing](writing.md); how to run them in [Operation](operations.md).
+
+![phPad in dark mode, three people in one pad](images/editor-dark.png)
+
+## Pads
+
+- The pad ID is a long random string, and the URL is `/p/<id>`. Because IDs cannot be guessed, the link is the only way to find a pad.
+- The first H1 in the pad is its title. It also travels in the URL path (`/p/<id>/Team-meeting`, presentations `/p/<id>/present/<id>/Team-meeting`), updated live with `replaceState`, so a copied link says what it points to; the start page's and the admin list's links carry it too. The server and the router ignore that part (the router compares paths without it, so a new title does not rebuild the view), and the hash stays free for jumps to a section (`#h-…`, footnotes). It was in the hash before, where a jump to a section replaced it; a non-section hash from such an old link is dropped. `frontend/src/titlehash.js`. The browser derives the title live from the text; the server stores it from each checkpoint (for the admin list).
+- There is no public list of pads. The browser keeps a "recently opened" list (id, title, last opened) in `localStorage`. This list is per browser and is not synced across devices.
+- Admins can list all pads and delete them. Deleting a pad also deletes its history and its uploaded images, and it tells connected clients that the pad is gone. A pad that does not exist (deleted earlier, or a wrong link) shows "This pad does not exist": its live connection fails with 404, which `EventSource` does not report, so the page asks the API at most every 10 s.
+
+## History
+
+- A browser creates a checkpoint (plain text plus Yjs state) after about 1–2 minutes without typing, or every few minutes while people keep typing.
+- Raw updates older than the newest checkpoint are deleted (compaction).
+- Thinning of old checkpoints (configurable, `history.*`): keep all from the last 7 days, one per day for the last month, one per week for the last year, one per month after that.
+- Restore: the browser applies "current text to old text" as a normal edit, so everyone connected sees it live. The restore also creates a new checkpoint, so it can be undone.
+
+## Image uploads
+
+- Config: `uploads.mode` `off` | `on` | `expire`, plus `uploads.ttl_days` for `expire`.
+- Allowed types are PNG, JPEG, GIF and WebP. SVG is not allowed. Animated GIFs are rejected with a clear message (re-encoding with GD would keep only the first frame).
+- Every image is re-encoded with GD. This strips EXIF data (including location) and blocks polyglot files.
+- There is a size limit (`uploads.max_bytes`), a 40-megapixel limit, and before decoding phPad checks that the image fits into PHP's `memory_limit` (about 5 bytes per pixel), answering 413 with the dimensions instead of running out of memory.
+- Files are stored outside the webroot with random names. PHP serves them after the same access check as pads.
+- Expired files are removed by the cron job or by occasional cleanup during normal requests.
+- The preview shows a placeholder for missing images.
+- Images from other `https:` sites are allowed in pads (as in HedgeDoc). The Content-Security-Policy otherwise allows only the app's own origin.
+
+## Views
+
+- Three views: editor only, editor + preview, preview only.
+- `/help` is a read-only Markdown guide: `frontend/src/help.md`, bundled with the frontend and shown like a pad in split view, without any server state. Prettier skips `help.md` so its syntax examples stay as written; when a Markdown feature is added, add it there too.
+- In split view, editor and preview scroll together (like HedgeDoc): rendered blocks carry `data-line` with their source line, and scrolling one side scrolls the other to the same source position, interpolated between the nearest blocks. The side the user works with (mouse over it, scrolling, typing) leads; the other only follows, so they never fight. `frontend/src/scrollsync.js`.
+- Admin functions (list all pads, delete) are extra controls in the normal UI, shown only to admins. The "Admin" menu works with the keyboard (arrow keys, Home/End, Escape). The pad list has a refresh button.
+- Your own avatar in the toolbar is a button for changing your display name.
+- Closing a tab with edits that have not reached the server yet asks for confirmation (`beforeunload`).
+- On `pagehide` a tab removes its cursor at once, with a `fetch(..., {keepalive: true})`, which unlike `sendBeacon` can carry the CSRF header. Otherwise other people would see it for up to 30 s.
+
+## Markdown rendering
+
+- markdown-it with plugins; the editor highlights the GitHub flavour. All output goes through DOMPurify (`frontend/src/markdown.js`).
+- Headings get anchors `id="h-<slug>"` (the prefix avoids clashes with page names); a paragraph that is only `[TOC]` (HedgeDoc syntax) becomes a nested, linked table of contents. `frontend/src/toc.js`.
+- Checkboxes from `[ ]` / `[x]` anywhere (lists, table cells, mid-sentence; not in code or links), which people who may edit can click: `frontend/src/checkboxes.js` tags each box with its block's source lines and its position there, and a click flips exactly that character as a normal edit.
+- Also: tables, strikethrough, footnotes, `==mark==`, `H~2~O`, `x^2^`, definition lists, abbreviations, `:emoji:`, and `:::info` / `:::success` / `:::warning` / `:::danger` boxes with an optional title. Math (KaTeX) and diagrams (Mermaid) are not included: both are large and would be loaded only on demand.
+- Code blocks have line numbers (a separate column, so highlighting across lines stays intact) and, except in presentations, a copy button. ` ```lang=N ` starts the numbering at N (HedgeDoc syntax; ` ```lang= ` starts at 1), and ` ```lang=0 ` switches the numbers off.
+- Syntax highlighting: in the preview and slides with highlight.js (its ~35 common languages), in the editor with CodeMirror's language parsers, each loaded only when a code block uses that language. Both use the same token colors (7 CSS variables). There are 7 color schemes (Dracula, GitHub, One, Solarized, Nord, Monokai, Gruvbox), each with a light and a dark variant. `code_theme` in the config sets the default; each person can choose their own under "Code colors" in the status bar, stored in `localStorage`. The names must match in `Config::CODE_THEMES`, `frontend/src/theme.js` and `style.css`.
+
+## Look
+
+- Modern but simple, not fancy: clean typography, plenty of whitespace, few colors, no heavy animations or UI framework.
+- Fonts: Fira Sans for the UI and rendered text, Fira Code (with its ligatures) for the editor and code. Both are self-hosted from the build (Fontsource packages), so no requests go to font services.
+- Accent color from the PHP logo palette (`#474A8A`, `#787CB5`, `#B0B3D6`), used sparingly: primary buttons, links, focus ring, the active view button, text selection, info boxes, the "ph" in the logo, the favicon and a 3 px line at the top of the header. Light mode uses `#474A8A` (white text on buttons), dark mode `#B0B3D6` (dark text on buttons); `#787CB5` is the top line and selection.
+- Dark mode follows the system setting (`prefers-color-scheme`). There is no manual toggle. All colors are CSS variables with a light and a dark set. The presentation stage is always dark; the slide itself follows the theme.
+
+## Presentations
+
+- Slides are separated by `---`. A slide is the largest 16:9 area that fits the window (thin margin), and its text scales with it, so a slide looks the same on a laptop and a projector. The controls float over the slide and fade out after 2.5 s without mouse movement (they stay while hovered or focused); `F` or the button toggles fullscreen. Arrow keys, Page Up/Down, Space, Home and End navigate.
+- Starting a presentation creates a presentation ID. The link contains the pad ID and the presentation ID. Everyone who opens that link follows the presenter's current slide.
+- The presenter gets a control token, stored in their browser. Viewers only follow.
+- Slide changes are published over nchan. The current slide is also stored in SQLite, so late joiners start on the right slide.
+- Viewers have a "follow presenter" checkbox, checked by default. When a viewer changes slides on their own, it unchecks itself. Checking it again jumps back to the presenter's slide.
+- A presentation ends when the presenter clicks "end", or when the presenter's browser is gone: the presenter's page sends a heartbeat every ~10 s, and after ~30 s without one the presentation ends. This grace period means a quick reload does not end it. There is deliberately no `sendBeacon` on `pagehide`: that event also fires on a reload.
+- When a presentation ends, viewers see an "ended" notice with a link to the pad.
