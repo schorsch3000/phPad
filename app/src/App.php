@@ -96,6 +96,14 @@ final readonly class App
             $app->dispatch($method, $path);
         } catch (HttpError $e) {
             Http::json(['error' => $e->getMessage()], $e->status);
+        } catch (\PDOException $e) {
+            // SQLITE_BUSY / SQLITE_LOCKED: another request held the write lock for longer than busy_timeout.
+            // Not a bug, just load: the browser retries (it keeps unsent edits).
+            if (in_array($e->errorInfo[1] ?? null, [5, 6], true)) {
+                header('Retry-After: 1');
+                Http::json(['error' => 'The server is busy, retrying'], 503);
+            }
+            throw $e;
         }
     }
 
@@ -162,6 +170,10 @@ final readonly class App
 
     private function shell(): never
     {
+        // logged on page loads only (not on every API call), so a typo in config.json gets noticed
+        foreach ($this->config->warnings as $warning) {
+            error_log('phpad: ' . $warning);
+        }
         // file names carry a content hash (see frontend/build.mjs); the manifest names the current ones
         $manifest = json_decode((string) @file_get_contents($this->webRoot . '/assets/manifest.json'), true);
         if (!is_array($manifest) || !is_string($manifest['js'] ?? null) || !is_string($manifest['css'] ?? null)) {

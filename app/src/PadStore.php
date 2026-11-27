@@ -98,7 +98,8 @@ final readonly class PadStore
                 $stmt->execute();
                 $seqs[] = (int) $this->db->lastInsertId();
             }
-            $this->db->prepare('UPDATE pads SET updated_at = ? WHERE id = ?')->execute([$now, $id]);
+            // at most once a minute: the admin list does not need it per keystroke
+            $this->db->prepare('UPDATE pads SET updated_at = ? WHERE id = ? AND updated_at < ?')->execute([$now, $id, $now - 60]);
             $this->db->exec('COMMIT');
             return $seqs;
         } catch (\Throwable $e) {

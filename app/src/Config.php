@@ -22,7 +22,21 @@ final readonly class Config
     public const array CODE_THEMES = ['dracula', 'github', 'one', 'solarized', 'nord', 'monokai', 'gruvbox'];
 
     /**
+     * Every key config.json may contain; anything else is most likely a typo and produces a warning.
+     */
+    private const array KNOWN_KEYS = [
+        'access' => true,
+        'server_secret' => true,
+        'passwords' => ['user', 'admin'],
+        'uploads' => ['mode', 'ttl_days', 'max_bytes'],
+        'history' => ['keep_all_days', 'daily_days', 'weekly_days'],
+        'rate_limits' => true,
+        'code_theme' => true,
+    ];
+
+    /**
      * @param array<string, list<string>> $passwords role => password hashes
+     * @param list<string> $warnings unknown keys, e.g. a misspelled setting that is therefore ignored
      */
     private function __construct(
         public string $access,
@@ -36,6 +50,7 @@ final readonly class Config
         public int $weeklyDays,
         public bool $rateLimits,
         public string $codeTheme,
+        public array $warnings,
     ) {}
 
     public static function load(string $file): self
@@ -110,7 +125,30 @@ final readonly class Config
             self::positiveInt($history, 'weekly_days', 365, 'history'),
             $rateLimits,
             $codeTheme,
+            self::unknownKeys($data),
         );
+    }
+
+    /**
+     * @param array<mixed> $data
+     * @return list<string>
+     */
+    private static function unknownKeys(array $data): array
+    {
+        $warnings = [];
+        foreach ($data as $key => $value) {
+            $known = self::KNOWN_KEYS[$key] ?? null;
+            if ($known === null) {
+                $warnings[] = "config: unknown setting \"$key\" is ignored (typo?)";
+            } elseif (is_array($known) && is_array($value)) {
+                foreach (array_keys($value) as $sub) {
+                    if (!in_array($sub, $known, true)) {
+                        $warnings[] = "config: unknown setting \"$key.$sub\" is ignored (typo?)";
+                    }
+                }
+            }
+        }
+        return $warnings;
     }
 
     /**

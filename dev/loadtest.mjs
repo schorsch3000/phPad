@@ -1,0 +1,336 @@
+// Load test for a running phPad. Simulated people behave like the browser: each keeps a real Yjs
+// document and an SSE connection, types in bursts (one POST per 100 ms batch, keystrokes as steps)
+// and sends cursor (awareness) updates with each batch. Measured per stage: POST latency, the time
+// until a keystroke reaches every other participant, errors, and whether all documents end equal.
+//
+//   PHPAD_URL=https://pads.example.com PHPAD_PASSWORD=… [PHPAD_ADMIN_PASSWORD=…] node dev/loadtest.mjs [stages]
+//
+// stages: comma-separated "people" or "people x pads", default 5,10,20,40,80,150,150x15.
+// The admin password, if given, is used to delete the test pads afterwards.
+
+import * as Y from 'yjs';
+import * as awarenessProtocol from 'y-protocols/awareness';
+
+const BASE = (process.env.PHPAD_URL || 'http://localhost:8080').replace(/\/$/, '');
+const PASSWORD = process.env.PHPAD_PASSWORD;
+const ADMIN_PASSWORD = process.env.PHPAD_ADMIN_PASSWORD;
+const STAGE_SECONDS = Number(process.env.STAGE_SECONDS || 60);
+const STAGES = (process.argv[2] || '5,10,20,40,80,150,150x15').split(',').map((s) => {
+    const [people, pads] = s.split('x').map(Number);
+    return { people, pads: pads || 1 };
+});
+// stop before the server gets hurt
+const ABORT_ERROR_RATE = 0.05;
+const ABORT_P95_DELIVERY_MS = 5000;
+
+if (!PASSWORD) {
+    console.error('Set PHPAD_PASSWORD (and PHPAD_URL).');
+    process.exit(1);
+}
+
+const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => performance.now();
+
+async function session(password) {
+    const res = await fetch(`${BASE}/api/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+    });
+    if (!res.ok) throw new Error(`login failed: HTTP ${res.status}`);
+    const cookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+    const me = await (await fetch(`${BASE}/api/me`, { headers: { Cookie: cookie } })).json();
+    return { cookie, csrf: me.csrf, role: me.role };
+}
+
+/** Collects numbers and reports percentiles. */
+class Stats {
+    values = [];
+    add(v) {
+        this.values.push(v);
+    }
+    pct(p) {
+        if (!this.values.length) return NaN;
+        const sorted = [...this.values].sort((a, b) => a - b);
+        return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
+    }
+}
+
+class Person {
+    constructor(stage, padId, index, auth) {
+        this.stage = stage;
+        this.padId = padId;
+        this.auth = auth;
+        this.clientId = `lt${index}-${Math.random().toString(36).slice(2, 8)}`;
+        this.doc = new Y.Doc();
+        this.text = this.doc.getText('md');
+        this.awareness = new awarenessProtocol.Awareness(this.doc);
+        this.awareness.setLocalStateField('user', { name: `Load ${index}`, color: '#474a8a', colorLight: '#474a8a33' });
+        this.pending = [];
+        this.running = true;
+        this.doc.on('update', (update, origin) => {
+            if (origin !== 'remote') this.pending.push({ update, at: now() });
+        });
+    }
+
+    headers(extra = {}) {
+        return { Cookie: this.auth.cookie, 'X-CSRF-Token': this.auth.csrf, 'X-Client-Id': this.clientId, ...extra };
+    }
+
+    async post(path, body, kind) {
+        const t0 = now();
+        try {
+            const res = await fetch(`${BASE}${path}`, {
+                method: 'POST',
+                headers: this.headers({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify(body),
+            });
+            const data = await res.json().catch(() => ({}));
+            this.stage.requests++;
+            if (res.status === 429) this.stage.limited[kind]++;
+            else if (res.status === 503) this.stage.busy++;
+            else if (!res.ok) this.stage.errors.push(`${kind} HTTP ${res.status} ${data.error || ''}`);
+            else if (kind === 'update') this.stage.postLatency.add(now() - t0);
+            return res.ok ? data : null;
+        } catch (err) {
+            this.stage.requests++;
+            this.stage.errors.push(`${kind} ${err.cause?.code || err.message}`);
+            return null;
+        }
+    }
+
+    /** SSE via a streaming fetch (Node has no EventSource). */
+    async listen() {
+        this.abort = new AbortController();
+        const res = await fetch(`${BASE}/events/pad/${this.padId}`, {
+            headers: this.headers({ Accept: 'text/event-stream' }),
+            signal: this.abort.signal,
+        });
+        if (!res.ok) throw new Error(`subscribe failed: HTTP ${res.status}`);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        (async () => {
+            try {
+                for (;;) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    let end;
+                    while ((end = buffer.indexOf('\n\n')) !== -1) {
+                        const event = buffer.slice(0, end);
+                        buffer = buffer.slice(end + 2);
+                        const data = event
+                            .split('\n')
+                            .filter((l) => l.startsWith('data:'))
+                            .map((l) => l.slice(5).trimStart())
+                            .join('\n');
+                        if (data) this.receive(JSON.parse(data));
+                    }
+                }
+            } catch {
+                // aborted at the end of the stage
+            }
+        })();
+    }
+
+    receive(msg) {
+        if (msg.client === this.clientId) return;
+        if (msg.type === 'update') {
+            for (const step of msg.steps) Y.applyUpdate(this.doc, unb64(step.u), 'remote');
+            this.stage.received.push({ key: `${msg.client}:${msg.seq}`, at: now() });
+        } else if (msg.type === 'update-ref') {
+            this.stage.updateRefs++;
+        }
+    }
+
+    async flush() {
+        if (!this.pending.length) return;
+        const batch = this.pending;
+        this.pending = [];
+        const first = batch[0].at;
+        const steps = batch.map((p) => ({ t: Math.round(p.at - first), u: b64(p.update) }));
+        const sentAt = now();
+        const data = await this.post(`/api/pads/${this.padId}/updates`, { steps }, 'update');
+        if (data) this.stage.sent.set(`${this.clientId}:${data.seq}`, sentAt);
+        else this.pending = batch.concat(this.pending); // like the browser: keep the edits and send them again
+        // like the browser: the cursor moved, so an awareness update follows
+        const update = awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]);
+        await this.post(`/api/pads/${this.padId}/awareness`, { data: b64(update) }, 'awareness');
+    }
+
+    /** Bursts of typing (about 8 characters per second) with pauses, one POST per 100 ms batch. */
+    async type() {
+        await sleep(Math.random() * 2000);
+        while (this.running) {
+            const burst = 10 + Math.floor(Math.random() * 30);
+            for (let i = 0; i < burst && this.running; i++) {
+                const pos = Math.floor(Math.random() * (this.text.length + 1));
+                this.text.insert(pos, 'abcdefghij'[i % 10]);
+                await sleep(80 + Math.random() * 90);
+                if (now() - (this.lastFlush ?? 0) >= 100) {
+                    this.lastFlush = now();
+                    await this.flush();
+                }
+            }
+            await this.flush();
+            await sleep(1000 + Math.random() * 2000);
+        }
+    }
+
+    /** Sends what is still pending (retries included), like the browser does before it goes quiet. */
+    async flushAll() {
+        for (let i = 0; i < 10 && this.pending.length; i++) {
+            await this.flush();
+            if (this.pending.length) await sleep(500);
+        }
+    }
+
+    stop() {
+        this.running = false;
+        this.abort?.abort();
+    }
+}
+
+async function runStage({ people, pads }, auth, createdPads) {
+    const stage = {
+        requests: 0,
+        errors: [],
+        limited: { update: 0, awareness: 0 },
+        busy: 0,
+        updateRefs: 0,
+        postLatency: new Stats(),
+        sent: new Map(),
+        received: [],
+    };
+    const padIds = [];
+    for (let i = 0; i < pads; i++) {
+        const res = await fetch(`${BASE}/api/pads`, {
+            method: 'POST',
+            headers: { Cookie: auth.cookie, 'X-CSRF-Token': auth.csrf },
+        });
+        if (!res.ok) throw new Error(`creating a pad failed: HTTP ${res.status}`);
+        const { id } = await res.json();
+        padIds.push(id);
+        createdPads.push(id);
+    }
+    const crowd = Array.from({ length: people }, (_, i) => new Person(stage, padIds[i % pads], i, auth));
+    await Promise.all(crowd.map((p) => p.listen()));
+    const started = now();
+    const typing = crowd.map((p) => p.type());
+
+    // abort early if things go bad
+    let aborted = null;
+    while (now() - started < STAGE_SECONDS * 1000) {
+        await sleep(5000);
+        const errorRate = stage.errors.length / Math.max(1, stage.requests);
+        if (stage.requests > 50 && errorRate > ABORT_ERROR_RATE)
+            aborted = `error rate ${(errorRate * 100).toFixed(1)} %`;
+        const delivery = deliveryStats(stage);
+        if (delivery.values.length > 50 && delivery.pct(95) > ABORT_P95_DELIVERY_MS) aborted = 'p95 delivery above 5 s';
+        if (aborted) break;
+    }
+    crowd.forEach((p) => (p.running = false));
+    await Promise.all(typing);
+    await Promise.all(crowd.map((p) => p.flushAll()));
+    await sleep(3000); // let the last messages arrive
+    crowd.forEach((p) => p.stop());
+
+    // every participant of a pad must end with the same text
+    let diverged = 0;
+    for (const id of padIds) {
+        const texts = new Set(crowd.filter((p) => p.padId === id).map((p) => p.text.toString()));
+        if (texts.size > 1) diverged++;
+    }
+    const seconds = (now() - started) / 1000;
+    return {
+        people,
+        pads,
+        seconds,
+        stage,
+        delivery: deliveryStats(stage),
+        diverged,
+        aborted,
+        chars: crowd[0].text.length,
+    };
+}
+
+/** Time from sending a batch until another participant applied it (one value per receiver). */
+function deliveryStats(stage) {
+    const stats = new Stats();
+    for (const r of stage.received) {
+        const sentAt = stage.sent.get(r.key);
+        if (sentAt !== undefined) stats.add(r.at - sentAt);
+    }
+    return stats;
+}
+
+const ms = (v) => (Number.isNaN(v) ? '-' : `${Math.round(v)} ms`);
+
+async function main() {
+    console.log(`phPad load test against ${BASE}, ${STAGE_SECONDS} s per stage\n`);
+    const auth = await session(PASSWORD);
+    const createdPads = [];
+    const rows = [];
+    try {
+        for (const s of STAGES) {
+            process.stdout.write(`stage ${s.people} people on ${s.pads} pad(s) … `);
+            const r = await runStage(s, auth, createdPads);
+            const updates = r.stage.postLatency.values.length;
+            const row = {
+                stage: `${r.people} × ${r.pads}`,
+                'req/s': Math.round(r.stage.requests / r.seconds),
+                'updates/s': Math.round(updates / r.seconds),
+                'deliveries/s': Math.round(r.stage.received.length / r.seconds),
+                'POST p50': ms(r.stage.postLatency.pct(50)),
+                'POST p95': ms(r.stage.postLatency.pct(95)),
+                'POST p99': ms(r.stage.postLatency.pct(99)),
+                'deliv p50': ms(r.delivery.pct(50)),
+                'deliv p95': ms(r.delivery.pct(95)),
+                'deliv p99': ms(r.delivery.pct(99)),
+                errors: r.stage.errors.length,
+                '503 busy': r.stage.busy,
+                '429 awareness': r.stage.limited.awareness,
+                '429 update': r.stage.limited.update,
+                diverged: r.diverged,
+            };
+            rows.push(row);
+            console.log(r.aborted ? `ABORTED (${r.aborted})` : 'done');
+            if (r.stage.errors.length) {
+                const counts = {};
+                for (const e of r.stage.errors) counts[e] = (counts[e] || 0) + 1;
+                console.log('  errors:', counts);
+            }
+            if (r.aborted) break;
+            await sleep(5000); // let the server settle between stages
+        }
+    } finally {
+        console.log();
+        console.table(rows);
+        if (ADMIN_PASSWORD && createdPads.length) {
+            const admin = await session(ADMIN_PASSWORD);
+            let deleted = 0;
+            for (const id of createdPads) {
+                const res = await fetch(`${BASE}/api/pads/${id}`, {
+                    method: 'DELETE',
+                    headers: { Cookie: admin.cookie, 'X-CSRF-Token': admin.csrf },
+                });
+                if (res.ok) deleted++;
+            }
+            console.log(`deleted ${deleted} of ${createdPads.length} test pads`);
+        } else if (createdPads.length) {
+            console.log('test pads (delete as admin under "All pads"):');
+            for (const id of createdPads) console.log(`  ${BASE}/p/${id}`);
+        }
+    }
+}
+
+main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+});

@@ -150,7 +150,7 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 
 ## Data model (SQLite)
 
-The database uses WAL mode and a `busy_timeout`, so parallel requests wait instead of failing.
+The database uses WAL mode with `synchronous = NORMAL` (crash-safe in WAL; no fsync per commit, which on a slow shared-hosting disk had capped the server at ~20 writes per second) and a 5 s `busy_timeout`, so parallel requests wait instead of failing. If the lock is still busy after that, the API answers 503 and the browser retries; `pads.updated_at` is written at most once a minute per pad. `dev/loadtest.mjs` is a load test against a running instance.
 
 ```sql
 pads          (id TEXT PRIMARY KEY, title TEXT, created_at INT, updated_at INT)

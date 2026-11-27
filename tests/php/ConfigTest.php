@@ -28,4 +28,15 @@ final class ConfigTest extends TestCase
         $this->expectExceptionMessage('config: "code_theme" must be one of dracula, github');
         $this->config(['code_theme' => 'rainbow']);
     }
+
+    public function testUnknownKeysAreReportedAsWarnings(): void
+    {
+        $config = $this->config(['rate_limit' => false, 'uploads' => ['mode' => 'on', 'ttl' => 3]]);
+        self::assertSame([
+            'config: unknown setting "rate_limit" is ignored (typo?)',
+            'config: unknown setting "uploads.ttl" is ignored (typo?)',
+        ], $config->warnings);
+        self::assertTrue($config->rateLimits, 'the misspelled setting has no effect');
+        self::assertSame([], $this->config(['rate_limits' => false])->warnings);
+    }
 }

@@ -242,6 +242,12 @@ export class PadSync extends EventTarget {
             this.pending = batch.concat(this.pending);
             this.sending = false;
             if (err.status === 404) return this.markDeleted();
+            if (err.status === 503) {
+                // the server is busy (database lock): nothing is wrong, try again soon
+                this.setStatus('sending');
+                setTimeout(() => this.flush(), 300 + Math.random() * 700);
+                return;
+            }
             this.setStatus('offline');
             setTimeout(() => this.flush(), this.retryDelay);
             this.retryDelay = Math.min(this.retryDelay * 2, 30_000);

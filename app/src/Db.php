@@ -19,6 +19,10 @@ final class Db
         ]);
         $pdo->exec('PRAGMA busy_timeout = 5000');
         $pdo->exec('PRAGMA journal_mode = WAL');
+        // In WAL mode NORMAL is crash-safe (no corruption); it skips the fsync on every commit, which made
+        // each write cost ~50 ms on a slow disk and capped the whole server at ~20 writes per second.
+        // A power cut can lose the last commits, which then never reached the other clients either.
+        $pdo->exec('PRAGMA synchronous = NORMAL');
         $pdo->exec('PRAGMA foreign_keys = ON');
         self::migrate($pdo, $migrationsDir);
         return $pdo;
