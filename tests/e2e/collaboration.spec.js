@@ -555,15 +555,16 @@ test('[TOC] on its own line renders a linked table of contents; without it there
     await expect(alice.page.locator('.preview-pane nav.toc')).toHaveCount(0);
 });
 
-test('the pad title travels in the URL hash, live, so copied links have context', async ({ browser }) => {
+test('the pad title travels in the URL path, live, so copied links have context; the hash stays free for sections', async ({
+    browser,
+}) => {
     const alice = await newUser(browser, 'Alice');
     await login(alice.page, 'user');
     const path = await createPad(alice.page);
-    const hash = () => alice.page.evaluate(() => decodeURIComponent(location.hash));
+    const url = () => alice.page.evaluate(() => decodeURIComponent(location.pathname + location.hash));
 
     await typeInEditor(alice.page, '# Team meeting: 2026/11/26\n\n## Goals\n\n[TOC]\n');
-    await expect.poll(hash).toBe('#Team-meeting-2026-11-26');
-    expect(new URL(alice.page.url()).pathname).toBe(path);
+    await expect.poll(url).toBe(`${path}/Team-meeting-2026-11-26`);
 
     // renaming updates it, without adding history entries
     const historyLength = await alice.page.evaluate(() => history.length);
@@ -573,25 +574,28 @@ test('the pad title travels in the URL hash, live, so copied links have context'
         t.delete(at, 'Team meeting'.length);
         t.insert(at, 'Retro');
     });
-    await expect.poll(hash).toBe('#Retro-2026-11-26');
+    await expect.poll(url).toBe(`${path}/Retro-2026-11-26`);
     expect(await alice.page.evaluate(() => history.length)).toBe(historyLength);
 
-    // a jump to a section keeps its hash, even when the title changes
+    // a jump to a section keeps the title, and a new title keeps the section
     await alice.page.locator('.preview-pane nav.toc a', { hasText: 'Goals' }).click();
-    await expect.poll(hash).toBe('#h-goals');
+    await expect.poll(url).toBe(`${path}/Retro-2026-11-26#h-goals`);
     await alice.page.evaluate(() => window.phpadSync.text.insert(2, 'Big '));
-    await alice.page.waitForTimeout(300);
-    expect(await hash()).toBe('#h-goals');
+    await expect.poll(url).toBe(`${path}/Big-Retro-2026-11-26#h-goals`);
+    await expect.poll(() => alice.page.evaluate(() => window.phpadSync.status)).toBe('synced');
 
-    // an old link with an outdated title still opens the pad (a real page load), and the hash is corrected
-    await alice.page.goto('about:blank');
-    await alice.page.goto(`${path}#Something-old`);
-    await expect.poll(hash).toBe('#Big-Retro-2026-11-26');
+    // links with an outdated title, or with the title in the hash (before it moved into the path), still
+    // open the pad (a real page load) and are corrected
+    for (const old of [`${path}/Something-old`, `${path}#Something-old`]) {
+        await alice.page.goto('about:blank');
+        await alice.page.goto(old);
+        await expect.poll(url).toBe(`${path}/Big-Retro-2026-11-26`);
+    }
 
     // the start page links carry it too, and so does a presentation's viewer link
     await alice.page.goto('/');
-    await expect(alice.page.locator('.recent a').first()).toHaveAttribute('href', `${path}#Big-Retro-2026-11-26`);
+    await expect(alice.page.locator('.recent a').first()).toHaveAttribute('href', `${path}/Big-Retro-2026-11-26`);
     await alice.page.locator('.recent a').first().click();
     await alice.page.getByRole('button', { name: 'Present', exact: true }).click();
-    await expect(alice.page).toHaveURL(/\/present\/[A-Za-z0-9_-]{22}#Big-Retro-2026-11-26$/);
+    await expect(alice.page).toHaveURL(/\/present\/[A-Za-z0-9_-]{22}\/Big-Retro-2026-11-26$/);
 });

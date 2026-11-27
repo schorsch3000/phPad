@@ -171,8 +171,9 @@ final readonly class App
         $routes = [
             ['GET', '#^/$#', fn(array $m): never => $this->shell()],
             ['GET', '#^/help$#', fn(array $m): never => $this->shell()],
-            ['GET', "#^/p/$id\$#", fn(array $m): never => $this->shell()],
-            ['GET', "#^/p/$id/present/$id\$#", fn(array $m): never => $this->shell()],
+            // pad and presentation paths may end in the title (/p/<id>/Team-meeting), only for readable links
+            ['GET', "#^/p/$id(?:/[^/]*)?\$#", fn(array $m): never => $this->shell()],
+            ['GET', "#^/p/$id/present/$id(?:/[^/]*)?\$#", fn(array $m): never => $this->shell()],
             ['GET', '#^/api/me$#', fn(array $m): never => $this->me()],
             ['POST', '#^/api/login$#', fn(array $m): never => $this->login()],
             ['POST', '#^/api/logout$#', fn(array $m): never => $this->logout()],

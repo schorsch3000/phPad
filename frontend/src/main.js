@@ -12,6 +12,7 @@ import { watchVersion } from './version.js';
 import { h } from './dom.js';
 import { homeView } from './views/home.js';
 import { joinDialog } from './views/join.js';
+import { routePath } from './titlehash.js';
 
 const app = document.getElementById('app');
 
@@ -38,7 +39,7 @@ let cleanup = () => {};
 let renderedPath = null;
 
 async function render() {
-    renderedPath = location.pathname;
+    renderedPath = routePath(location.pathname);
     cleanup();
     cleanup = () => {};
     app.replaceChildren();
@@ -56,12 +57,13 @@ async function render() {
 
     const path = location.pathname;
     let m;
-    if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})\/present\/([A-Za-z0-9_-]{22})$/))) {
+    // both may end in the title (/p/<id>/Team-meeting), which only makes links readable
+    if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})\/present\/([A-Za-z0-9_-]{22})(?:\/[^/]*)?$/))) {
         if (!me.can_read) me = await joinDialog(me, { askName: false });
         cleanup = me.can_read ? (await loadPresent()).presentView(app, me, m[1], m[2]) : homeView(app, me);
     } else if (path === '/help') {
         cleanup = (await loadHelp()).helpView(app);
-    } else if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})$/))) {
+    } else if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})(?:\/[^/]*)?$/))) {
         cleanup = (await loadPad()).padView(app, me, m[1]);
     } else {
         cleanup = homeView(app, me);
@@ -75,9 +77,10 @@ async function render() {
     }
 }
 
-// in-page jumps (footnotes, #anchors) also fire popstate; only a new path needs a new view
+// in-page jumps (footnotes, #anchors) also fire popstate; only a new path needs a new view (the title
+// part of a path does not count: it changes while people type)
 window.addEventListener('popstate', () => {
-    if (location.pathname !== renderedPath) render();
+    if (routePath(location.pathname) !== renderedPath) render();
 });
 window.addEventListener('phpad:navigate', render);
 watchVersion();

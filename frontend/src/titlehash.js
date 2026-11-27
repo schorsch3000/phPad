@@ -1,5 +1,6 @@
-// The pad's title in the URL hash (/p/<id>#Team-meeting), kept up to date while people type, so a
-// copied link says what it points to. The hash never reaches the server; the id alone identifies the pad.
+// The pad's title in the URL path (/p/<id>/Team-meeting), kept up to date while people type, so a
+// copied link says what it points to. The server and the router ignore that part; the id alone
+// identifies the pad. The hash stays free for jumps to a section (/p/<id>/Team-meeting#h-goals).
 
 /** Same rule as the server: the first level-1 heading. */
 export function titleOf(text) {
@@ -27,18 +28,32 @@ export function titleSlug(title) {
         .slice(0, 80);
 }
 
-/** Hashes that jump to a place in the pad (heading anchors, footnotes) are left alone. */
+/** /p/<id>/<title> for links to a pad. */
+export function padPath(id, title) {
+    const slug = titleSlug(title || '');
+    return `/p/${id}${slug ? `/${encodeURIComponent(slug)}` : ''}`;
+}
+
+// a pad (/p/<id>) or a presentation (/p/<id>/present/<id>), each with an optional title part
+const ID = '[A-Za-z0-9_-]{22}';
+const ROUTE = new RegExp(`^(/p/${ID}(?:/present/${ID})?)(?:/[^/]*)?$`);
+
+/** The path without its title part: what identifies the view (the router compares these). */
+export function routePath(path) {
+    return path.match(ROUTE)?.[1] ?? path;
+}
+
+/** Hashes that jump to a place in the pad (heading anchors, footnotes); any other hash is an old title. */
 const SECTION = /^(h-|fn\d|fnref\d)/;
 
-/** Puts the title into the hash, unless the hash points to a section. No reload, no history entry. */
+/** Puts the title into the path, keeping a section hash. No reload, no history entry. */
 export function showTitleInUrl(title) {
-    const current = decodeURIComponent(location.hash.slice(1));
-    if (SECTION.test(current)) return;
+    const base = routePath(location.pathname);
+    if (base === location.pathname && !ROUTE.test(base)) return; // not a pad or presentation
     const slug = titleSlug(title);
-    if (slug === current) return;
-    history.replaceState(
-        history.state,
-        '',
-        location.pathname + location.search + (slug ? `#${encodeURIComponent(slug)}` : ''),
-    );
+    const path = base + (slug ? `/${encodeURIComponent(slug)}` : '');
+    // links from before the title moved into the path had it in the hash: drop that
+    const hash = SECTION.test(decodeURIComponent(location.hash.slice(1))) ? location.hash : '';
+    if (path === location.pathname && hash === location.hash) return;
+    history.replaceState(history.state, '', path + location.search + hash);
 }

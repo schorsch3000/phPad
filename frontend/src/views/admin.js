@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { formatTime, h, icon, modal, toast } from '../dom.js';
 import { forgetPad } from '../local.js';
+import { padPath } from '../titlehash.js';
 
 export async function deletePad(id, title) {
     if (!confirm(`Delete "${title || 'Untitled'}" with its history and images? This cannot be undone.`)) return false;
@@ -57,7 +58,7 @@ export function adminPadsDialog() {
                         const row = h(
                             'tr',
                             {},
-                            h('td', {}, h('a', { href: `/p/${pad.id}` }, pad.title || 'Untitled')),
+                            h('td', {}, h('a', { href: padPath(pad.id, pad.title) }, pad.title || 'Untitled')),
                             h('td', { class: 'muted' }, formatTime(pad.updated_at)),
                             h(
                                 'td',
