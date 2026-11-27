@@ -7,6 +7,7 @@ import { getPresenterToken } from '../local.js';
 import { navigate } from '../router.js';
 import { renderInto, splitSlides } from '../markdown.js';
 import { PadSync } from '../sync.js';
+import { showTitleInUrl, titleOf } from '../titlehash.js';
 
 const HEARTBEAT = 10_000;
 const PRESENTER_TIMEOUT = 35_000; // the server's 30 s plus some slack
@@ -142,10 +143,12 @@ export function presentView(root, me, padId, pid) {
     // pad content, live
     sync.text.observe(() => {
         slides = splitSlides(sync.text.toString());
+        showTitleInUrl(titleOf(sync.text.toString())); // so the copied viewer link has context
         renderSlide();
     });
     sync.addEventListener('loaded', () => {
         slides = splitSlides(sync.text.toString());
+        showTitleInUrl(titleOf(sync.text.toString())); // so the copied viewer link has context
         renderSlide();
     });
     sync.connect();

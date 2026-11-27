@@ -7,7 +7,7 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 ## Pads
 
 - The pad ID is a long random string, and the URL is `/p/<id>`. Because IDs cannot be guessed, the link is the only way to find a pad.
-- The first H1 in the pad is its title. The browser derives it live from the text; the server stores it from each checkpoint (for the admin list).
+- The first H1 in the pad is its title. It also travels in the URL hash (`/p/<id>#Team-meeting`), updated live with `replaceState`, so a copied link says what it points to; the start page's links and presentation viewer links carry it too. A hash that jumps to a section (`#h-…`, footnotes) is left alone. The hash never reaches the server. `frontend/src/titlehash.js`. The browser derives it live from the text; the server stores it from each checkpoint (for the admin list).
 - There is no public list of pads. The browser keeps a "recently opened" list (id, title, last opened) in `localStorage`. This list is per browser and is not synced across devices.
 - Admins can list all pads and delete them. Deleting a pad also deletes its history and its uploaded images, and it tells connected clients that the pad is gone.
 

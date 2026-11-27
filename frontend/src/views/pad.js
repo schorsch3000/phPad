@@ -10,6 +10,7 @@ import { renderInto } from '../markdown.js';
 import { coupleScrolling } from '../scrollsync.js';
 import { PadSync } from '../sync.js';
 import { codeThemePicker } from '../theme.js';
+import { showTitleInUrl, titleOf } from '../titlehash.js';
 import { setBusyCheck } from '../version.js';
 import { adminPadsDialog, deletePad } from './admin.js';
 import { historyDrawer } from './history.js';
@@ -20,12 +21,6 @@ const ACCESS_LABEL = {
     'public-read': 'Public read, login to edit',
     private: 'Private',
 };
-
-/** Same rule as the server: the first level-1 heading. */
-function titleOf(text) {
-    const m = text.match(/^#[ \t]+(.+?)[ \t#]*$/m);
-    return m ? m[1].trim().slice(0, 200) : '';
-}
 
 export function padView(root, me, padId) {
     let sync = null;
@@ -252,6 +247,7 @@ export function padView(root, me, padId) {
             titleEl.textContent = sync.title || 'Untitled';
             document.title = `${sync.title || 'Untitled'} · phPad`;
             rememberPad(padId, sync.title);
+            showTitleInUrl(sync.title);
         }
         function renderCheckpoint() {
             checkpointEl.textContent = sync.lastCheckpointAt

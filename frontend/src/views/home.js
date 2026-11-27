@@ -4,8 +4,15 @@ import { api } from '../api.js';
 import { formatTime, h, icon, toast } from '../dom.js';
 import { forgetPad, getRecent } from '../local.js';
 import { navigate } from '../router.js';
+import { titleSlug } from '../titlehash.js';
 import { adminPadsDialog } from './admin.js';
 import { joinDialog } from './join.js';
+
+/** /p/<id>#Title, like the address bar of an open pad */
+function padLink(pad) {
+    const slug = titleSlug(pad.title || '');
+    return `/p/${pad.id}${slug ? `#${encodeURIComponent(slug)}` : ''}`;
+}
 
 export function homeView(root, me) {
     const list = h('ul', { class: 'recent' });
@@ -20,10 +27,10 @@ export function homeView(root, me) {
                     h(
                         'a',
                         {
-                            href: `/p/${pad.id}`,
+                            href: padLink(pad),
                             onclick: (e) => {
                                 e.preventDefault();
-                                navigate(`/p/${pad.id}`);
+                                navigate(padLink(pad));
                             },
                         },
                         h('span', { class: 'recent-title' }, pad.title || 'Untitled'),
