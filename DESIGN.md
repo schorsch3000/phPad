@@ -69,6 +69,7 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 ## Views and presentations
 
 - Normal mode has three views: editor only, editor + preview, preview only.
+- `/help` is a read-only Markdown guide: `frontend/src/help.md`, bundled with the frontend and shown like a pad in split view (source and result, coupled scrolling), without any server state. Linked from the start page and, in a new tab, from every pad's toolbar. Prettier skips `help.md` so its syntax examples stay as written; when a Markdown feature is added, add it there too.
 - In split view, editor and preview scroll together (like HedgeDoc): rendered blocks carry `data-line` with their source line, and scrolling one side scrolls the other to the same source position, interpolated between the nearest blocks. The side the user works with (mouse over it, scrolling, typing) leads; the other only follows, so they never fight. `frontend/src/scrollsync.js`.
 - UI style: modern but simple, not fancy. Clean typography, plenty of whitespace, few colors, no heavy animations or UI framework.
 - Fonts: Fira Sans for the UI and rendered text, Fira Code (with its ligatures) for the editor and code. Both are self-hosted from the build (Fontsource packages), so no requests go to font services.

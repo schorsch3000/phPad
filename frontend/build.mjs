@@ -38,7 +38,8 @@ const options = {
     entryNames: 'app-[hash]',
     chunkNames: 'chunks/[name]-[hash]',
     assetNames: 'fonts/[name]-[hash]',
-    loader: { '.woff2': 'file', '.woff': 'file' }, // .woff: fallbacks for old browsers in some font CSS
+    // .woff: fallbacks for old browsers in some font CSS; .md: the Markdown guide, bundled as a string
+    loader: { '.woff2': 'file', '.woff': 'file', '.md': 'text' },
     metafile: true,
     minify: true,
     legalComments: 'none',

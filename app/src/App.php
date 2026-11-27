@@ -101,6 +101,7 @@ final readonly class App
         /** @var list<array{string, string, \Closure(list<string>): never}> $routes */
         $routes = [
             ['GET', '#^/$#', fn(array $m): never => $this->shell()],
+            ['GET', '#^/help$#', fn(array $m): never => $this->shell()],
             ['GET', "#^/p/$id\$#", fn(array $m): never => $this->shell()],
             ['GET', "#^/p/$id/present/$id\$#", fn(array $m): never => $this->shell()],
             ['GET', '#^/api/me$#', fn(array $m): never => $this->me()],

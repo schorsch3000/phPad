@@ -90,9 +90,26 @@ export function homeView(root, me) {
             h(
                 'main',
                 { class: 'home-main' },
-                me.can_write
-                    ? h('button', { class: 'btn primary big', onclick: createPad }, 'New pad')
-                    : h('button', { class: 'btn primary big', onclick: login }, 'Log in to create pads'),
+                h(
+                    'div',
+                    { class: 'row-8' },
+                    me.can_write
+                        ? h('button', { class: 'btn primary big', onclick: createPad }, 'New pad')
+                        : h('button', { class: 'btn primary big', onclick: login }, 'Log in to create pads'),
+                    h(
+                        'a',
+                        {
+                            class: 'btn big',
+                            href: '/help',
+                            onclick: (e) => {
+                                e.preventDefault();
+                                navigate('/help');
+                            },
+                        },
+                        icon('help', 16),
+                        'Markdown guide',
+                    ),
+                ),
                 h('h2', {}, 'Recently opened'),
                 me.can_read ? list : h('p', { class: 'muted' }, 'This server is private. Log in to open pads.'),
             ),

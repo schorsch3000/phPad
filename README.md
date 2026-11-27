@@ -170,7 +170,7 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 
 ### What people can write
 
-Besides normal Markdown, pads support:
+The built-in **Markdown guide** (`/help`, linked from the start page and from every pad's toolbar) shows every feature with its source, read-only. In short, besides normal Markdown, pads support:
 
 | Feature                  | Syntax                                                                                                                                                   |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -29,6 +29,7 @@ async function load(importer) {
 }
 const loadPad = () => load(() => import('./views/pad.js'));
 const loadPresent = () => load(() => import('./views/present.js'));
+const loadHelp = () => load(() => import('./views/help.js'));
 
 /** Each view returns a cleanup function that is called before the next view renders. */
 let cleanup = () => {};
@@ -57,6 +58,8 @@ async function render() {
     if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})\/present\/([A-Za-z0-9_-]{22})$/))) {
         if (!me.can_read) me = await joinDialog(me, { askName: false });
         cleanup = me.can_read ? (await loadPresent()).presentView(app, me, m[1], m[2]) : homeView(app, me);
+    } else if (path === '/help') {
+        cleanup = (await loadHelp()).helpView(app);
     } else if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})$/))) {
         cleanup = (await loadPad()).padView(app, me, m[1]);
     } else {

@@ -17,3 +17,5 @@ tools/
 # written by composer and npm themselves
 composer.json
 package.json
+# the Markdown guide shows syntax variants on purpose; formatting would rewrite them
+frontend/src/help.md

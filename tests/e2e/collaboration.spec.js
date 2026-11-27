@@ -198,7 +198,7 @@ test('extended Markdown renders: tables, task lists, footnotes, callouts and mor
     await expect(p.locator('s')).toHaveText('gone');
     await expect(p).toContainText('😄');
     await expect(p.locator('dl dt')).toHaveText('Term');
-    await expect(p.locator('abbr[title="Hyper Text Markup Language"]')).toHaveText('HTML');
+    await expect(p.locator('abbr[title="Hyper Text Markup Language"]').first()).toHaveText('HTML');
     await expect(p.locator('.callout-warning .callout-title')).toHaveText('Careful');
     await expect(p.locator('.footnotes')).toContainText('The footnote.');
     expect(await alice.page.evaluate(() => window.hacked)).toBeUndefined();
@@ -461,4 +461,45 @@ test('pasting an image when uploads are off explains why nothing happens', async
     await pasteImage(alice.page, { onlyAsItem: false });
     await expect(alice.page.getByRole('status')).toContainText('Image uploads are switched off');
     expect(await alice.page.evaluate(() => window.phpadSync.text.toString())).not.toContain('/img/');
+});
+
+test('the Markdown guide shows every feature, read-only, linked from the start page and every pad', async ({
+    browser,
+}) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await alice.page.goto('/');
+    await alice.page.getByRole('link', { name: 'Markdown guide' }).click();
+    await expect(alice.page).toHaveURL(/\/help$/);
+    await expect(alice.page.locator('.pad-title')).toHaveText('Markdown guide');
+
+    const p = alice.page.locator('.preview-pane');
+    await expect(p.locator('h1')).toHaveText('Markdown guide');
+    await expect(p.locator('table').first()).toBeVisible();
+    await expect(p.locator('input.task-box').first()).toBeDisabled();
+    await expect(p.locator('pre.code-block')).toHaveCount(3);
+    await expect(p.locator('pre.code-block').nth(1).locator('.code-lines')).toHaveText('100\n101');
+    await expect(p.locator('.callout')).toHaveCount(4);
+    await expect(p.locator('.footnotes li')).toHaveCount(2);
+    await expect(p.locator('dl dt').first()).toHaveText('Pad');
+    await expect(p.locator('abbr[title="Hyper Text Markup Language"]').first()).toHaveText('HTML');
+    await expect(p.locator('mark')).toHaveText('highlighted');
+    await expect(p.locator('sub')).toHaveText('2');
+    await expect(p.locator('kbd').first()).toHaveText('Ctrl');
+    await expect(p).toContainText('🎉');
+    // nothing stays literal that should have been rendered (the guide mentions the syntax only in `code`)
+    const literal = await p.evaluate((pane) =>
+        [...pane.querySelectorAll('p, li, td')]
+            .filter((el) => el.firstChild?.nodeType === Node.TEXT_NODE) // not starting with `code`
+            .map((el) => el.textContent.trim())
+            .filter((t) => /^(:::|\[\^|\*\[)/.test(t)),
+    );
+    expect(literal).toEqual([]);
+
+    // the source is shown, but cannot be edited
+    await expect(alice.page.locator('.cm-content')).toHaveAttribute('contenteditable', 'false');
+
+    // every pad links to it, in a new tab
+    await createPad(alice.page);
+    await expect(alice.page.getByRole('link', { name: 'Markdown guide' })).toHaveAttribute('target', '_blank');
 });
