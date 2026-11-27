@@ -383,8 +383,19 @@ export function padView(root, me, padId) {
                     h(
                         'div',
                         { class: 'card' },
-                        h('h1', {}, 'This pad was deleted'),
-                        h('p', { class: 'muted' }, 'An admin deleted it, together with its history and images.'),
+                        ...(sync.loaded
+                            ? [
+                                  h('h1', {}, 'This pad was deleted'),
+                                  h(
+                                      'p',
+                                      { class: 'muted' },
+                                      'An admin deleted it, together with its history and images.',
+                                  ),
+                              ]
+                            : [
+                                  h('h1', {}, 'This pad does not exist'),
+                                  h('p', { class: 'muted' }, 'It was deleted, or the link is wrong.'),
+                              ]),
                         h('div', { class: 'actions' }, h('a', { class: 'btn primary', href: '/' }, 'Go to start page')),
                     ),
                 ),

@@ -95,7 +95,16 @@ export class PadSync extends EventTarget {
             else this.liveQueue.push(msg);
         };
         this.events.onerror = () => {
-            if (this.events.readyState !== EventSource.OPEN) this.setStatus('offline');
+            if (this.events.readyState === EventSource.OPEN) return;
+            this.setStatus('offline');
+            // The live connection of a pad that does not exist (deleted, or a wrong link) fails with 404,
+            // which EventSource does not report; it retries forever and onopen, which loads, never runs.
+            // So ask the API whether the pad is there, at most every 10 s.
+            if (Date.now() - (this.existsCheckedAt ?? 0) < 10_000) return;
+            this.existsCheckedAt = Date.now();
+            api(`/api/pads/${this.padId}?after=${this.syncedSeq ?? 0}`).catch((err) => {
+                if (err.status === 404) this.markDeleted();
+            });
         };
         window.addEventListener('online', () => this.catchUp());
 

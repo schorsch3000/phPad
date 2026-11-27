@@ -56,3 +56,14 @@ test('the admin menu works with the keyboard', async ({ browser }) => {
     await expect(admin.page.getByRole('dialog')).toContainText('pad');
     await expect(admin.page.getByRole('button', { name: 'Refresh' })).toBeVisible();
 });
+
+test('a pad that does not exist (deleted earlier, or a wrong link) says so instead of retrying forever', async ({
+    browser,
+}) => {
+    const user = await newUser(browser, 'User');
+    await login(user.page, 'user');
+    // its live connection fails with 404, which EventSource does not report: the page has to ask the API
+    await user.page.goto('/p/AAAAAAAAAAAAAAAAAAAAAA');
+    await expect(user.page.getByText('This pad does not exist')).toBeVisible();
+    await expect(user.page.getByText('Offline, retrying')).toHaveCount(0);
+});
