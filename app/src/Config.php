@@ -197,6 +197,14 @@ final readonly class Config
     }
 
     /**
+     * Changes whenever who may read could change: the secret, the access level or any password.
+     */
+    public function accessGeneration(): string
+    {
+        return substr(hash('sha256', $this->serverSecret . '|' . $this->access . '|' . json_encode($this->passwords)), 0, 10);
+    }
+
+    /**
      * Every setting with its value, in the shape config.php uses.
      *
      * @return array<string, mixed>

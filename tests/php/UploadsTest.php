@@ -127,4 +127,51 @@ final class UploadsTest extends TestCase
         $this->uploads->purgeExpired(self::NOW + 10 * 365 * 86400);
         self::assertNotNull($this->uploads->find($id, self::NOW + 10 * 365 * 86400));
     }
+
+    /**
+     * A minimal GIF with the given number of 1x1 frames.
+     */
+    private function gif(int $frames): string
+    {
+        $gif = "GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff";
+        for ($i = 0; $i < $frames; $i++) {
+            $gif .= "!\xf9\x04\0\n\0\0\0";  // graphic control extension (100 ms)
+            $gif .= ",\0\0\0\0\x01\0\x01\0\0";  // image descriptor
+            $gif .= "\x02\x02D\x01\0";  // image data
+        }
+        return $gif . ';';
+    }
+
+    public function testAnimatedGifsAreRejectedStillGifsAccepted(): void
+    {
+        $id = $this->uploads->store($this->padId, $this->file($this->gif(1)), self::config(), self::NOW);
+        self::assertSame('image/gif', $this->uploads->find($id, self::NOW)['mime'] ?? null);
+
+        $this->expectExceptionObject(new HttpError(415, 'Animated GIFs are not supported (only the first frame would be kept)'));
+        $this->uploads->store($this->padId, $this->file($this->gif(3)), self::config(), self::NOW);
+    }
+
+    public function testImagesTooLargeForTheMemoryLimitAreRejectedBeforeDecoding(): void
+    {
+        // 4000x4000 needs ~80 MB to decode; a compressed palette PNG of it is tiny
+        $image = imagecreate(4000, 4000);
+        self::assertNotFalse($image);
+        imagecolorallocate($image, 255, 255, 255);
+        ob_start();
+        imagepng($image, null, 9);
+        $png = (string) ob_get_clean();
+        unset($image);
+
+        $limit = ini_get('memory_limit');
+        ini_set('memory_limit', (string) (memory_get_usage() + 40_000_000));
+        try {
+            $this->uploads->store($this->padId, $this->file($png), self::config(['max_bytes' => 50_000_000]), self::NOW);
+            self::fail('accepted an image PHP cannot decode within its memory limit');
+        } catch (HttpError $e) {
+            self::assertSame(413, $e->status);
+            self::assertStringContainsString('4000×4000', $e->getMessage());
+        } finally {
+            ini_set('memory_limit', (string) $limit);
+        }
+    }
 }

@@ -92,3 +92,27 @@ test('wrong passwords are rate limited', async ({ browser }) => {
     });
     expect(statuses).toContain(429);
 });
+
+test('removing a password also stops live updates on connections opened with it', async ({ browser }) => {
+    writeConfig({ access: 'private' });
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'admin');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await typeInEditor(alice.page, 'before');
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toContainText('before');
+
+    // the user password is revoked; Bob's live connection is still open in nginx
+    const { passwords } = readConfig();
+    writeConfig({ access: 'private', passwords: { user: [], admin: passwords.admin } });
+    await typeInEditor(alice.page, ' secret after');
+    await bob.page.waitForTimeout(3000);
+    await expect(editorText(bob.page)).not.toContainText('secret after');
+
+    // and as soon as Bob's tab talks to the server again, it reloads and has to log in
+    await editorText(bob.page).click();
+    await bob.page.keyboard.type('x');
+    await expect(bob.page.getByLabel('Password')).toBeVisible({ timeout: 10_000 });
+});

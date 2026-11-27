@@ -140,6 +140,7 @@ export class PadSync extends EventTarget {
 
     /** True while local edits have not reached the server yet. */
     hasUnsavedChanges() {
+        if (this.forbidden) return false;
         return this.pending.length > 0 || this.sending || this.sendTimer !== null;
     }
 
@@ -257,6 +258,13 @@ export class PadSync extends EventTarget {
             this.pending = batch.concat(this.pending);
             this.sending = false;
             if (err.status === 404) return this.markDeleted();
+            if (err.status === 401 || err.status === 403) {
+                // no longer allowed to edit (password removed, access changed): these edits cannot be
+                // saved, so they must not hold back the reload that follows such a config change
+                this.forbidden = true;
+                this.setStatus('offline');
+                return;
+            }
             if (err.status === 503) {
                 // the server is busy (database lock): nothing is wrong, try again soon
                 this.setStatus('sending');

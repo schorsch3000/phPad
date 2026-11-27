@@ -237,8 +237,18 @@ final readonly class PadStore
      */
     public static function titleOf(string $text): string
     {
-        if (preg_match('/^#[ \t]+(.+?)[ \t#]*$/m', $text, $m)) {
-            return mb_substr(trim($m[1]), 0, 200);
+        // the same rule as titleOf() in frontend/src/titlehash.js: lines inside fenced code blocks do not count
+        $fence = null;
+        foreach (preg_split('/\R/', $text) ?: [] as $line) {
+            if ($fence !== null) {
+                if (preg_match('/^ {0,3}(`{3,}|~{3,})\s*$/', $line, $m) && $m[1][0] === $fence[0] && strlen($m[1]) >= strlen($fence)) {
+                    $fence = null;
+                }
+            } elseif (preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $m)) {
+                $fence = $m[1];
+            } elseif (preg_match('/^ {0,3}#[ \t]+(.+?)[ \t#]*$/', $line, $m)) {
+                return mb_substr(trim($m[1]), 0, 200);
+            }
         }
         return '';
     }

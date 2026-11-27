@@ -264,16 +264,28 @@ final readonly class App
      *
      * @param positive-int $limit
      * @param positive-int $windowSeconds
+     * @param positive-int $sample count every n-th request n times (SQLite only; for high limits)
      */
-    private function rateLimit(string $name, int $limit, int $windowSeconds): void
+    private function rateLimit(string $name, int $limit, int $windowSeconds, int $sample = 1): void
     {
         if (!$this->config->rateLimits) {
             return;
         }
         $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-        if (!$this->counter->allow("$name:$ip", $limit, $windowSeconds, $this->now)) {
+        if (!$this->counter->allow("$name:$ip", $limit, $windowSeconds, $this->now, $sample)) {
             throw new HttpError(429, 'Too many requests, slow down');
         }
+    }
+
+    /**
+     * The nchan channel of a pad or presentation. Its name includes the config's access generation, so
+     * when a password is removed (or the secret or access level changes), new messages go to a new
+     * channel: a live connection opened with the old access stays open in nginx but receives nothing
+     * more. Legitimate tabs notice the config change (X-Phpad-Version), reload and subscribe anew.
+     */
+    private function channel(string $kind, string $id): string
+    {
+        return "{$kind}_{$id}_" . $this->config->accessGeneration();
     }
 
     private function requireRead(): void
@@ -326,7 +338,7 @@ final readonly class App
         $this->requireAdmin();
         $this->requirePad($id);
         $this->uploads->removeFiles($this->pads->delete($id));
-        $this->publisher->publish('pad_' . $id, ['type' => 'deleted']);
+        $this->publisher->publish($this->channel('pad', $id), ['type' => 'deleted']);
         Http::json(['ok' => true]);
     }
 
@@ -335,7 +347,7 @@ final readonly class App
         $this->requireWrite();
         $this->requirePad($id);
         if ($this->role === Auth::ANON) {
-            $this->rateLimit('update', 600, 60);  // only reachable when access is "public"
+            $this->rateLimit('update', 600, 60, sample: 10);  // only reachable when access is "public"
         }
 
         // A burst of keystrokes as separate Yjs updates, each with its offset in ms from the first one.
@@ -363,7 +375,7 @@ final readonly class App
         $message = $inlineBytes <= self::MAX_INLINE_UPDATE_B64
             ? ['type' => 'update', 'seq' => $seq, 'steps' => $timeline, 'client' => $this->clientId()]
             : ['type' => 'update-ref', 'seq' => $seq, 'client' => $this->clientId()];
-        $this->publisher->publish('pad_' . $id, $message);
+        $this->publisher->publish($this->channel('pad', $id), $message);
         Http::json(['seq' => $seq]);
     }
 
@@ -372,9 +384,9 @@ final readonly class App
         $this->requireRead();
         $this->requirePad($id);
         // a typing browser sends up to 4 per second; 3000/min leaves room for ~12 people behind one IP
-        $this->rateLimit('awareness', 3000, 60);
+        $this->rateLimit('awareness', 3000, 60, sample: 10);
         $data = Http::base64(Http::jsonBody(self::MAX_AWARENESS_BYTES)['data'] ?? null, 'data');
-        $this->publisher->publish('pad_' . $id, ['type' => 'awareness', 'data' => base64_encode($data), 'client' => $this->clientId()]);
+        $this->publisher->publish($this->channel('pad', $id), ['type' => 'awareness', 'data' => base64_encode($data), 'client' => $this->clientId()]);
         Http::json(['ok' => true]);
     }
 
@@ -409,7 +421,7 @@ final readonly class App
         }
         $state = Http::base64($body['state'] ?? null, 'state');
         $checkpointId = $this->pads->addCheckpoint($id, $uptoSeq, $state, $text, $kind, $this->now, $this->config);
-        $this->publisher->publish('pad_' . $id, ['type' => 'checkpoint', 'id' => $checkpointId, 'title' => PadStore::titleOf($text)]);
+        $this->publisher->publish($this->channel('pad', $id), ['type' => 'checkpoint', 'id' => $checkpointId, 'title' => PadStore::titleOf($text)]);
         Http::json(['id' => $checkpointId], 201);
     }
 
@@ -514,7 +526,7 @@ final readonly class App
             throw new HttpError(400, 'Expected slide (int)');
         }
         $this->presentations->setSlide($pid, $slide, $this->now);
-        $this->publisher->publish('pres_' . $pid, ['type' => 'slide', 'slide' => $slide]);
+        $this->publisher->publish($this->channel('pres', $pid), ['type' => 'slide', 'slide' => $slide]);
         Http::json(['ok' => true]);
     }
 
@@ -522,7 +534,7 @@ final readonly class App
     {
         $this->presentations->control($pid, Http::jsonBody(1_000)['token'] ?? null, $this->now);
         $this->presentations->heartbeat($pid, $this->now);
-        $this->publisher->publish('pres_' . $pid, ['type' => 'heartbeat']);
+        $this->publisher->publish($this->channel('pres', $pid), ['type' => 'heartbeat']);
         Http::json(['ok' => true]);
     }
 
@@ -531,7 +543,7 @@ final readonly class App
         // sendBeacon sends text/plain, so parse the body regardless of its content type
         $this->presentations->control($pid, Http::jsonBody(1_000)['token'] ?? null, $this->now);
         $this->presentations->end($pid, $this->now);
-        $this->publisher->publish('pres_' . $pid, ['type' => 'ended']);
+        $this->publisher->publish($this->channel('pres', $pid), ['type' => 'ended']);
         Http::json(['ok' => true]);
     }
 
@@ -549,13 +561,13 @@ final readonly class App
     {
         $this->requireRead();
         $this->requirePad($id);
-        new \Nchan()->subscribe('pad_' . $id);
+        new \Nchan()->subscribe($this->channel('pad', $id));
     }
 
     private function subscribePresentation(string $pid): never
     {
         $this->requireRead();
         $this->presentations->get($pid, $this->now) ?? throw new HttpError(404, 'Presentation not found');
-        new \Nchan()->subscribe('pres_' . $pid);
+        new \Nchan()->subscribe($this->channel('pres', $pid));
     }
 }

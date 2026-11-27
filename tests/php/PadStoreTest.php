@@ -166,5 +166,9 @@ final class PadStoreTest extends TestCase
     {
         self::assertSame('Plan', PadStore::titleOf("intro\n## Sub\n# Plan #\n# Later"));
         self::assertSame('', PadStore::titleOf("## only h2\n#nospace"));
+        // a heading-like line inside a code block is code, not the title
+        self::assertSame('Real title', PadStore::titleOf("```bash\n# just a comment\n```\n# Real title"));
+        self::assertSame('Real title', PadStore::titleOf("~~~~\n```\n# still code\n~~~~\n# Real title"));
+        self::assertSame('', PadStore::titleOf("```\n# unclosed fence: everything after it is code"));
     }
 }

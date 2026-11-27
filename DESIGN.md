@@ -1,6 +1,6 @@
 # phPad design
 
-Status: brainstorming. Everything here is the current direction and can still change. Items marked **Open** are not decided yet.
+Status: implemented and in use. This file records how phPad works and why; update it when a decision changes. Items marked **Open** are not decided yet.
 
 phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small teams or personal use. It is built with plain PHP, SQLite, nginx + nchan (via `app/src/Nchan.php`) and a small web UI.
 
@@ -41,6 +41,8 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 - Edits are batched every ~100 ms and sent as one POST. The POST carries the burst as separate keystroke updates with their timing (`{steps: [{t, u}]}`, `t` in ms from the first keystroke). The server stores each step as its own update and publishes the steps; other tabs replay them with the original rhythm, so remote text appears as typed instead of in jumps (cosmetic only: up to ~0.1 s later than an instant apply).
     - Bursts with more than 100 keystrokes or spanning more than 3 s (big edits, everything typed while offline) are sent merged as a single step and appear at once.
     - If replays fall more than 0.5 s behind, the receiver applies at once instead of letting the delay grow.
+- nchan channels are `pad_<id>_<generation>` and `pres_<id>_<generation>`. The generation is a hash of the server secret, the access level and all password hashes (`Config::accessGeneration()`). When a password is removed (or access tightened), messages go to a new channel: a live connection opened with the old access stays open in nginx but receives nothing more, and legitimate tabs reload because the config version changed. (nchan's `nchan_subscriber_timeout` cannot do this: it only ends idle connections.)
+- A failed publish is retried once on transient errors; open tabs also catch up every 60 s, so a lost live message arrives within a minute. Loading reads checkpoint and updates in one read transaction; checkpoint bounds are checked per pad, and an identical retry returns the stored checkpoint.
 - Cursor and presence data is publish-only. A browser sends it at most every 250 ms (throttled, always the latest position). It is never stored, and it carries a timestamp so stale data replayed after a reconnect is ignored.
 - Loading a pad: open the `EventSource` first, then load the latest checkpoint plus all newer updates.
 
@@ -58,9 +60,9 @@ phPad is a self-hosted, HedgeDoc-like collaborative Markdown editor for small te
 ## Image uploads
 
 - Config: `uploads: "off" | "on" | "expire"`, plus `upload_ttl` for `expire`.
-- Allowed types are PNG, JPEG, GIF and WebP. SVG is not allowed.
+- Allowed types are PNG, JPEG, GIF and WebP. SVG is not allowed. Animated GIFs are rejected with a clear message (re-encoding with GD would keep only the first frame).
 - Every image is re-encoded with GD. This strips EXIF data (including location) and blocks polyglot files.
-- There is a size limit.
+- There is a size limit (`uploads.max_bytes`), a 40-megapixel limit, and before decoding phPad checks that the image fits into PHP's `memory_limit` (about 5 bytes per pixel), answering 413 with the dimensions instead of running out of memory.
 - Files are stored outside the webroot with random names. PHP serves them after the same access check as pads.
 - Expired files are removed by a cron job or by occasional cleanup during normal requests.
 - The preview shows a placeholder for missing images.
@@ -167,7 +169,7 @@ schema_version(version INT)
 
 ## Rate limits and APCu
 
-APCu is optional. When the extension is installed and enabled for PHP-FPM, rate-limit counters live in APCu. Otherwise they live in the SQLite table `counters`, so the limits work either way. All limits are per client IP, with fixed time windows:
+APCu is optional but recommended for more than a handful of users. When the extension is installed and enabled for PHP-FPM, rate-limit counters live in APCu. Without it they live in the SQLite table `counters`, so the limits work either way. All limits are per client IP, with fixed time windows: The high limits (cursor updates, anonymous edits) are counted by sampling there: only every 10th request writes, adding 10, so they cost a tenth of the SQLite writes; logins and the other small limits are counted exactly.
 
 | What                                                              | Limit                                                  |
 | ----------------------------------------------------------------- | ------------------------------------------------------ |

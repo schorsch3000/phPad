@@ -14,7 +14,7 @@ final class ConfigTest extends TestCase
      */
     private function config(array $extra = []): Config
     {
-        return Config::fromArray(['access' => 'public', 'server_secret' => str_repeat('x', 32)] + $extra);
+        return Config::fromArray($extra + ['access' => 'public', 'server_secret' => str_repeat('x', 32)]);  // $extra wins
     }
 
     public function testCodeThemeDefaultsToDraculaAndCanBeChanged(): void
@@ -121,5 +121,20 @@ final class ConfigTest extends TestCase
         } finally {
             $this->removeDir($dir);
         }
+    }
+
+    public function testAccessGenerationChangesWithAccessDataOnly(): void
+    {
+        $hashA = password_hash('a', PASSWORD_DEFAULT, ['cost' => 4]);
+        $hashB = password_hash('b', PASSWORD_DEFAULT, ['cost' => 4]);
+        $base = $this->config(['passwords' => ['user' => [$hashA, $hashB]]]);
+
+        $removed = $this->config(['passwords' => ['user' => [$hashA]]]);
+        $private = $this->config(['passwords' => ['user' => [$hashA, $hashB]], 'access' => 'private']);
+        $cosmetic = $this->config(['passwords' => ['user' => [$hashA, $hashB]], 'code_theme' => 'nord', 'uploads' => ['mode' => 'on']]);
+
+        self::assertNotSame($base->accessGeneration(), $removed->accessGeneration(), 'a password was removed');
+        self::assertNotSame($base->accessGeneration(), $private->accessGeneration(), 'the access level changed');
+        self::assertSame($base->accessGeneration(), $cosmetic->accessGeneration(), 'nothing about access changed');
     }
 }

@@ -25,8 +25,9 @@ final readonly class Counter
      *
      * @param positive-int $limit
      * @param positive-int $windowSeconds
+     * @param positive-int $sample count every n-th request n times (SQLite only; for high limits)
      */
-    public function allow(string $key, int $limit, int $windowSeconds, int $now): bool
+    public function allow(string $key, int $limit, int $windowSeconds, int $now, int $sample = 1): bool
     {
         $window = intdiv($now, $windowSeconds);
         $fullKey = "phpad:$key:$window";
@@ -41,12 +42,20 @@ final readonly class Counter
             // the entry was evicted between add and inc: fall through to the database
         }
 
+        // In SQLite every count is a write. For high limits (sample > 1) only every sample-th request
+        // writes, counting sample at once; the others just read. Same limit on average, a fraction of
+        // the writes (which compete for the single writer lock with the actual edits).
+        if ($sample > 1 && random_int(1, $sample) !== 1) {
+            $stmt = $this->db->prepare('SELECT value FROM counters WHERE key = ?');
+            $stmt->execute([$fullKey]);
+            return (int) $stmt->fetchColumn() <= $limit;
+        }
         $stmt = $this->db->prepare(
-            'INSERT INTO counters (key, value, expires_at) VALUES (?, 1, ?)
-             ON CONFLICT (key) DO UPDATE SET value = value + 1
+            'INSERT INTO counters (key, value, expires_at) VALUES (?, ?, ?)
+             ON CONFLICT (key) DO UPDATE SET value = value + excluded.value
              RETURNING value'
         );
-        $stmt->execute([$fullKey, $expires]);
+        $stmt->execute([$fullKey, $sample, $expires]);
         return (int) $stmt->fetchColumn() <= $limit;
     }
 

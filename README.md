@@ -8,7 +8,7 @@ This README is for the person who installs and runs phPad. Developers should rea
 
 - **nginx with the nchan module.** The vhost must include `snippets/nchan-sub.conf`, and the publish key for your domain must be set up. Usually the server admin has done this already.
 - **PHP 8.4 with PHP-FPM** and the extensions `pdo_sqlite`, `gd` (with PNG, JPEG, GIF and WebP support), `curl` and `mbstring`.
-- **Optional: APCu.** If the extension is installed and enabled, rate limiting uses it instead of the database.
+- **Recommended: APCu** (`php8.4-apcu`). Rate limiting uses it instead of the database; without it the limits still work, at the cost of extra SQLite writes, which matters with more than a handful of people.
 - **SSH access with rsync**, for deploying from a checkout of this repository.
 - **On the machine you deploy from:** `make`, Node.js 20+ and npm. The deploy builds the JavaScript and CSS there; the built files are not part of the repository.
 
@@ -178,7 +178,7 @@ return [
 | `code_theme`        | Default color scheme for code blocks: `dracula` (default), `github`, `one`, `solarized`, `nord`, `monokai` or `gruvbox`. Each comes in a light and a dark variant, following the system setting. Everyone can pick their own under "Code colors" in a pad's status bar; that choice is stored in their browser and wins over this default. |
 | `rate_limits`       | Default `true`. Leave it on; it exists so the automated tests can switch it off.                                                                                                                                                                                                                                                           |
 
-Uploading images always needs a password, even when `access` is `public`.
+Uploading images always needs a password, even when `access` is `public`. Animated GIFs are not accepted (they would lose their animation), and images too large for PHP's `memory_limit` are refused with a message naming their size.
 
 ## Everyday operation
 
@@ -188,7 +188,7 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 
 - **Add a password:** append its hash (from `app/bin/hash-password`) to the list.
 - **Change a password without locking anyone out:** add the new hash and hand out the new password. Remove the old hash once people have switched. Everyone still logged in with the old password is then logged out.
-- **Revoke a leaked password at once:** remove its hash. Every login made with it stops working on the next request.
+- **Revoke a leaked password at once:** remove its hash. Every login made with it stops working on the next request, and connections that are already open stop receiving live updates.
 - **Log out everyone:** set `server_secret` to a new random value, for example from `php -r 'echo bin2hex(random_bytes(32)), "\n";'`.
 
 ### Pads

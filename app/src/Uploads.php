@@ -41,11 +41,26 @@ final readonly class Uploads
         if ($info === false || !isset(self::TYPES[$info[2]])) {
             throw new HttpError(415, 'Only PNG, JPEG, GIF and WebP images are allowed');
         }
-        if ($info[0] * $info[1] > self::MAX_PIXELS) {
-            throw new HttpError(413, 'Image has too many pixels');
+        [$width, $height] = $info;
+        if ($width * $height > self::MAX_PIXELS) {
+            throw new HttpError(413, "Image has too many pixels ({$width}×{$height})");
+        }
+        // decoding needs about 4 bytes per pixel plus GD's overhead; better a clear answer than PHP
+        // running out of memory halfway (which would end the request with a bare 500)
+        $needed = $width * $height * 5 + 8_000_000;
+        $available = $this->memoryLimit() - memory_get_usage();
+        if ($needed > $available) {
+            $mb = static fn(int $bytes): string => round($bytes / 1_000_000) . ' MB';
+            throw new HttpError(413, "Image too large to process ({$width}×{$height} pixels need about {$mb($needed)}; PHP memory_limit leaves {$mb($available)})");
         }
 
-        $image = @imagecreatefromstring((string) file_get_contents($tmpFile));
+        $bytes = (string) file_get_contents($tmpFile);
+        // GD keeps only the first frame; rather say so than silently turn an animation into a still image
+        if ($info[2] === IMAGETYPE_GIF && $this->isAnimatedGif($bytes)) {
+            throw new HttpError(415, 'Animated GIFs are not supported (only the first frame would be kept)');
+        }
+
+        $image = @imagecreatefromstring($bytes);
         if ($image === false) {
             throw new HttpError(415, 'Image could not be decoded');
         }
@@ -74,6 +89,32 @@ final readonly class Uploads
             ->prepare('INSERT INTO uploads (id, pad_id, mime, bytes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute([$id, $padId, $mime, (int) filesize($path), $now, $expires]);
         return $id;
+    }
+
+    /**
+     * More than one frame: a graphic control extension followed by an image, twice.
+     */
+    private function isAnimatedGif(string $bytes): bool
+    {
+        return preg_match_all('/\x00\x21\xF9\x04.{4}\x00[\x2C\x21]/s', $bytes) > 1;
+    }
+
+    /**
+     * PHP's memory_limit in bytes; unlimited (-1) counts as plenty.
+     */
+    private function memoryLimit(): int
+    {
+        $value = trim(ini_get('memory_limit'));
+        if ($value === '' || $value === '-1') {
+            return PHP_INT_MAX;
+        }
+        $number = (int) $value;
+        return match (strtoupper(substr($value, -1))) {
+            'G' => $number * 1024 ** 3,
+            'M' => $number * 1024 ** 2,
+            'K' => $number * 1024,
+            default => $number,
+        };
     }
 
     /**
