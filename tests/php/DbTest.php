@@ -93,4 +93,26 @@ final class DbTest extends TestCase
         $other->exec('ROLLBACK');
         self::assertSame(0, $this->countRows($other, "SELECT count(*) FROM pads WHERE id = 'half'"));
     }
+
+    public function testNewDatabasesUseSmallPages(): void
+    {
+        $db = Db::open($this->file, self::MIGRATIONS);
+        self::assertSame(1024, $this->countRows($db, 'PRAGMA page_size'));
+    }
+
+    public function testPersistentConnectionsCheckpointAfterResponsesInsteadOfInCommits(): void
+    {
+        $db = Db::open($this->file, self::MIGRATIONS, persistent: true);
+        self::assertSame(10_000, $this->countRows($db, 'PRAGMA wal_autocheckpoint'), 'only a backstop');
+        self::assertSame(1000, $this->countRows(Db::open($this->file, self::MIGRATIONS), 'PRAGMA wal_autocheckpoint'), 'CLI: SQLite default');
+
+        for ($i = 0; $i < 50; $i++) {
+            $db->exec("INSERT INTO pads (id, title, created_at, updated_at) VALUES ('p$i', '" . str_repeat('x', 500) . "', 1, 1)");
+        }
+        clearstatcache();
+        $before = filesize($this->file);
+        Db::checkpoint($db);
+        clearstatcache();
+        self::assertGreaterThan($before, filesize($this->file), 'the WAL was copied into the database file');
+    }
 }

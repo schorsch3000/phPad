@@ -160,6 +160,8 @@ Under PHP-FPM the connections are persistent, one per worker (`Db::open()`). SQL
 
 CLI scripts and the tests use ordinary connections.
 
+With persistent connections, SQLite's automatic checkpoint (copying the WAL into the database file) is only a backstop at 10000 pages: it runs inside the commit that crosses the limit, so one unlucky request waited for it, which was most of the p99 under load. Instead, about every 200th POST sends its response first (`fastcgi_finish_request()`) and then runs `PRAGMA wal_checkpoint(PASSIVE)` (`Db::checkpointSometimes()`). New databases use 1 KB pages: each commit appends every page it changed to the WAL, about five for a stored keystroke batch (table, index, `sqlite_sequence`), so 4 KB pages meant about 22 KB written per edit. An existing database keeps its page size; `VACUUM` outside WAL mode would change it.
+
 With APCu, the migration check (a `glob()` over `app/migrations/` plus a SELECT) runs once per database file (inode) and migrations folder (mtime) instead of on every request. A deploy that adds a migration changes the folder's mtime; a folder changed within the last two seconds is not trusted yet, because mtime has whole seconds and another file may follow in the same second.
 
 ```sql

@@ -62,6 +62,9 @@ final readonly class App
         }
 
         $now = time();
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            register_shutdown_function(Db::checkpointSometimes(...), $db);
+        }
         $uploads = new Uploads($db, $dataDir . '/uploads');
         $presentations = new Presentations($db);
         $counter = new Counter($db);
