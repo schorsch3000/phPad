@@ -110,6 +110,7 @@ Docmost's browsers keep the whole document and send the server what it is missin
 
 ## Caveats
 
+- **The Pi's power supply was too weak.** Checked after the runs: the firmware reported undervoltage and held the CPU at 600 MHz instead of 1200 MHz, even under full load. It was most likely the same during the runs (same power supply), so all three apps ran on half the CPU; the comparison between them holds, but a Pi with a proper power supply has about twice the headroom.
 - One run per app and level, 120 s each.
 - phPad was measured from an image built on the Pi from the released one with the changed files copied in; CI builds the real image.
 - One machine generated the load for all people, from one IP.
