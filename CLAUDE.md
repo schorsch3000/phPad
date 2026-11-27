@@ -23,7 +23,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 ```
 
 - `make check` never changes source files (`test-e2e` rebuilds `htdocs/assets`, which is not in git). After editing code, run `make fix` before committing, or the pre-commit hook fails on `rector-check` / `format-check`.
-- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. Prettier only sees files git knows (committed or staged), so untracked notes are left alone, and it skips `composer.json` and `package.json`, because Composer and npm write them.
+- pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12. Prettier only sees files git knows (committed or staged), so untracked notes are left alone; `git add` a new file before `make fix`, or it stays unformatted until the hook complains, and it skips `composer.json` and `package.json`, because Composer and npm write them.
 
 - `dev/up` runs nginx (with nchan) and php-fpm as the current user, with configs rendered into `dev/run/`. It stops any running dev stack first, so the e2e run and a manual `dev/up` cannot run at the same time (both need the nchan publish port 8090).
 - The nchan module creates `/var/lib/nginx/body` at startup regardless of config; that folder must exist and be writable (the container image does this).
