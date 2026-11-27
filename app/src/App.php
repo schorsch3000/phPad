@@ -9,7 +9,8 @@ namespace Phpad;
  */
 final readonly class App
 {
-    private const int CONFIG_CACHE_SECONDS = 15;  // PHPAD_CONFIG_CACHE_SECONDS overrides; see configAndVersion()
+    private const int CONFIG_CACHE_SECONDS = 15;
+    private const float WRITE_BUFFER_SECONDS = 2.0;  // see UpdateBuffer  // PHPAD_CONFIG_CACHE_SECONDS overrides; see configAndVersion()
     private const int MAX_UPDATE_BYTES = 1_400_000;  // JSON with base64 steps
 
     /**
@@ -65,13 +66,16 @@ final readonly class App
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             register_shutdown_function(Db::checkpointSometimes(...), $db);
         }
+        $pads = new PadStore($db, UpdateBuffer::forDatabase($dataDir . '/phpad.sqlite', self::writeBufferSeconds()));
+        // after every response: writes buffered updates soon, also those a writer's flush job left behind
+        register_shutdown_function($pads->flushSoon(...));
         $uploads = new Uploads($db, $dataDir . '/uploads');
         $presentations = new Presentations($db);
         $counter = new Counter($db);
         $app = new self(
             $config,
             new Auth($config),
-            new PadStore($db),
+            $pads,
             $presentations,
             $uploads,
             new NchanPublisher(),
@@ -111,6 +115,16 @@ final readonly class App
     }
 
     /** Short fingerprint of the frontend build and the config; never reveals their content. */
+
+    /**
+     * How long updates may wait in APCu before they are written to SQLite (UpdateBuffer); 0 writes each at once.
+     * PHPAD_WRITE_BUFFER_SECONDS overrides the default.
+     */
+    private static function writeBufferSeconds(): float
+    {
+        $env = getenv('PHPAD_WRITE_BUFFER_SECONDS');
+        return $env === false || $env === '' ? self::WRITE_BUFFER_SECONDS : (float) $env;
+    }
 
     /**
      * The config and the version fingerprint, from APCu if loaded less than $ttl seconds ago. Reading

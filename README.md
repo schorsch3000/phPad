@@ -120,6 +120,14 @@ Make sure the PHP-FPM user can write to `app_data/`. phPad creates the database 
 
 The job deletes expired images and old presentations, and thins out old history versions. phPad also does this on about 1 % of requests, so the cron job is a safety net for quiet servers.
 
+With APCu, phPad keeps new edits in memory for about 2 seconds and then writes them to the database together, which saves most of the database work (`PHPAD_WRITE_BUFFER_SECONDS` in the PHP-FPM pool changes the 2 seconds; 0 writes every edit at once). Any request writes back what is still waiting, so add a request once a minute as a safety net (the Docker image's health check does this already):
+
+```cron
+* * * * * curl -fsS -o /dev/null https://pad.example.com/api/me
+```
+
+The price: if PHP-FPM restarts or crashes, the edits of the last seconds are lost.
+
 ### 6. Check
 
 Open the site, log in with a password, create a pad, and open it in a second browser (or a private window). Typing in one window should show up in the other immediately.

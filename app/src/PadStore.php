@@ -14,8 +14,12 @@ final readonly class PadStore
 {
     public const string ID_PATTERN = '/^[A-Za-z0-9_-]{22}$/';
 
+    /**
+     * @param UpdateBuffer|null $buffer with it, updates are kept in APCu and written in batches (see UpdateBuffer)
+     */
     public function __construct(
-        private PDO $db
+        private PDO $db,
+        private ?UpdateBuffer $buffer = null,
     ) {}
 
     public function create(int $now): string
@@ -46,6 +50,8 @@ final readonly class PadStore
      */
     public function load(string $id, ?int $after = null): array
     {
+        // buffered updates first, then SQLite: an update flushed in between is in SQLite by then
+        $pending = $this->buffer?->pending($id, $after ?? 0) ?? [];
         // One read transaction, so all queries see the same state. Otherwise a checkpoint stored between
         // reading the old checkpoint and reading the updates would hide the updates it covers (it deletes
         // them), and the client would never get them.
@@ -75,6 +81,16 @@ final readonly class PadStore
 
             $this->db->exec('COMMIT');
 
+            if ($pending !== []) {
+                $seen = array_column($updates, 'seq');
+                foreach ($pending as $u) {
+                    if ($u['seq'] > ($after ?? 0) && !in_array($u['seq'], $seen, true)) {
+                        $updates[] = ['seq' => $u['seq'], 'data' => base64_encode($u['data'])];
+                    }
+                }
+                usort($updates, static fn(array $a, array $b): int => $a['seq'] <=> $b['seq']);
+            }
+
             return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
         } catch (\Throwable $e) {
             $this->db->exec('ROLLBACK');
@@ -98,6 +114,9 @@ final readonly class PadStore
      */
     public function appendUpdates(string $id, array $updates, int $now): array
     {
+        if ($this->buffer instanceof UpdateBuffer) {
+            return $this->buffer->append($this->db, $id, $updates, $now);
+        }
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             $stmt = $this->db->prepare('INSERT INTO updates (pad_id, data, created_at) VALUES (?, ?, ?)');
@@ -125,6 +144,7 @@ final readonly class PadStore
      */
     public function addCheckpoint(string $id, int $uptoSeq, string $state, string $text, string $kind, int $now, Config $config): int
     {
+        $this->buffer?->flush($this->db);  // the checkpoint is checked against, and deletes, stored updates
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             // everything is checked against this pad only: sequence numbers are shared by all pads
@@ -225,11 +245,20 @@ final readonly class PadStore
      */
     public function delete(string $id): array
     {
+        $this->buffer?->flush($this->db);
         $stmt = $this->db->prepare('SELECT id FROM uploads WHERE pad_id = ?');
         $stmt->execute([$id]);
         $uploads = array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
         $this->db->prepare('DELETE FROM pads WHERE id = ?')->execute([$id]);
         return $uploads;
+    }
+
+    /**
+     * After any response: with a buffer, makes sure waiting updates are written soon (UpdateBuffer::flushSoon()).
+     */
+    public function flushSoon(): void
+    {
+        $this->buffer?->flushSoon($this->db);
     }
 
     /**

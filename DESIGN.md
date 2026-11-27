@@ -149,6 +149,17 @@ dev/               local nginx and php-fpm config templates, start/stop scripts
 - Unknown keys produce warnings (`app/bin/check-config`, and the PHP log on page loads).
 - `rate_limits` (default `true`) switches the per-IP limits off; only the end-to-end tests do that, because all their requests come from one IP.
 
+## Write buffer (APCu)
+
+With APCu, `UpdateBuffer` keeps new updates in APCu instead of committing each POST: one commit per edit cost about a third of an edit's CPU and most of the SD card writes on a Raspberry Pi.
+
+- **Append:** under a short APCu lock, the next numbers come from an APCu counter, each update is stored as its own entry, then the "committed" counter is raised. The POST publishes and answers without touching SQLite.
+- **Numbers** stay global and are never reused: the buffer reserves them in blocks of 1,000,000 in `sqlite_sequence`, so after an APCu restart counting continues above every number given out before, including lost ones.
+- **Reading** (`PadStore::load()`): first the committed counter, then the pad's buffered entries up to it, then SQLite as before, merged by seq. A flush commits to SQLite before it removes entries from APCu, so an entry is always in one of the two places a reader looks, and readers see a prefix of the numbers (a writer stores its entries before it raises the counter).
+- **Flush:** after any response, if updates are waiting, the first request takes the job (an APCu flag), waits 2 s (`PHPAD_WRITE_BUFFER_SECONDS`), writes everything in one transaction (`INSERT OR IGNORE` with the explicit numbers; updates of pads deleted meanwhile are dropped) and repeats while more arrive, for at most 10 rounds. Because any request does this, a periodic request (Docker's health check every 30 s, a cron job with curl) writes back what a writer's job left. Checkpoints and pad deletes flush first.
+- **APCu full:** the updates go straight to SQLite, under the lock and with their numbers.
+- **Price:** if PHP-FPM restarts or crashes, the last seconds of edits are lost; browsers do not send them again. Without APCu, or with `PHPAD_WRITE_BUFFER_SECONDS=0`, each POST commits as before.
+
 ## Data model (SQLite)
 
 The database uses WAL mode with `synchronous = NORMAL` (crash-safe in WAL; no fsync per commit, which on a slow shared-hosting disk had capped the server at ~20 writes per second) and a 5 s `busy_timeout`, so parallel requests wait instead of failing. If the lock is still busy after that, the API answers 503 and the browser retries; `pads.updated_at` is written at most once a minute per pad. `dev/loadtest.mjs` is a load test against a running instance.

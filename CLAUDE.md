@@ -40,7 +40,7 @@ make fix            # applies Rector, then formats (pretty-php for PHP, Prettier
 
 **Live sync:** the server never interprets the document.
 
-- The browser (`frontend/src/sync.js`, `PadSync`) batches Yjs updates and POSTs them. PHP appends the bytes to the `updates` table, then publishes them on the nchan channel `pad_<id>`.
+- The browser (`frontend/src/sync.js`, `PadSync`) batches Yjs updates and POSTs them. PHP appends the bytes to the `updates` table (with APCu through `UpdateBuffer`: kept in APCu, written in batches about every 2 s, merged into every load), then publishes them on the nchan channel `pad_<id>`.
 - Clients open the EventSource first and load in `onopen`; every reconnect calls `catchUp()` with `?after=<seq>`.
 - Sequence numbers are global across pads, not contiguous per pad. `syncedSeq` therefore only advances from load responses, never from live messages.
 - Checkpoints (full Yjs state plus plain text) are created by a browser after idle time. Storing one deletes the updates it covers and thins old checkpoints (`Thinning`). That is why `?after=` also returns the checkpoint when it covers updates the client has not seen.
