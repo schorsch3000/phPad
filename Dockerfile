@@ -32,6 +32,7 @@ COPY docker/site.conf /etc/nginx/sites-enabled/phpad.conf
 COPY docker/php-fpm.conf /etc/php/8.4/fpm/php-fpm.conf
 COPY docker/opcache.ini /etc/php/8.4/fpm/conf.d/99-phpad-opcache.ini
 COPY docker/apply-env.php /usr/local/lib/phpad/apply-env.php
+COPY docker/fcgi-flush.php /usr/local/lib/phpad/fcgi-flush.php
 COPY docker/entrypoint.sh /usr/local/bin/phpad-entrypoint
 
 WORKDIR /srv/phpad

@@ -9,8 +9,8 @@ namespace Phpad;
  */
 final readonly class App
 {
-    private const int CONFIG_CACHE_SECONDS = 15;
-    private const float WRITE_BUFFER_SECONDS = 2.0;  // see UpdateBuffer  // PHPAD_CONFIG_CACHE_SECONDS overrides; see configAndVersion()
+    private const int CONFIG_CACHE_SECONDS = 15;  // PHPAD_CONFIG_CACHE_SECONDS overrides; see configAndVersion()
+    private const float WRITE_BUFFER_SECONDS = 2.0;  // PHPAD_WRITE_BUFFER_SECONDS overrides; see UpdateBuffer
     private const int MAX_UPDATE_BYTES = 1_400_000;  // JSON with base64 steps
 
     /**
@@ -118,8 +118,6 @@ final readonly class App
             throw $e;
         }
     }
-
-    /** Short fingerprint of the frontend build and the config; never reveals their content. */
 
     /**
      * How long updates may wait in APCu before they are written to SQLite (UpdateBuffer); 0 writes each at once.

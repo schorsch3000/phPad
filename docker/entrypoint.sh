@@ -24,13 +24,17 @@ printf '"%s" "phpad";\n' "$NCHAN_KEY" > /etc/nginx/nchan-keys.conf
 (while sleep 900; do su -s /bin/sh www-data -c "php '$APP/bin/cleanup' '$DATA'" || true; done) &
 
 # On stop (docker stop/compose down: SIGTERM), edits may still wait in PHP-FPM's memory (the write
-# buffer, about 2 s). A request with X-Phpad-Flush writes them back before it answers; only then do
-# php-fpm and nginx stop (nginx with a fast stop: a graceful one would wait for the open live
-# connections, which never end by themselves). tini passes the signal only to this script.
+# buffer, about 2 s). First nginx stops, so no new edits arrive (a fast stop: a graceful one would
+# wait for the open live connections, which never end by themselves). Then a request with
+# X-Phpad-Flush goes straight to PHP-FPM and writes them back; twice, because requests that were
+# already inside PHP may still add some. Then PHP-FPM stops. tini passes the signal only to this script.
 stop() {
-    curl -fsS -o /dev/null --max-time 8 -H 'X-Phpad-Flush: 1' http://127.0.0.1/api/me || true
-    kill -QUIT "$fpm" 2> /dev/null && wait "$fpm"
     kill -TERM "$web" 2> /dev/null && wait "$web"
+    for _ in 1 2; do
+        php /usr/local/lib/phpad/fcgi-flush.php /run/php/phpad.sock /srv/phpad/htdocs/index.php || true
+        sleep 0.5
+    done
+    kill -QUIT "$fpm" 2> /dev/null && wait "$fpm"
     exit 0
 }
 trap stop TERM INT

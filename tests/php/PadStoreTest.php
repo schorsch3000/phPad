@@ -169,6 +169,9 @@ final class PadStoreTest extends TestCase
         // a heading-like line inside a code block is code, not the title
         self::assertSame('Real title', PadStore::titleOf("```bash\n# just a comment\n```\n# Real title"));
         self::assertSame('Real title', PadStore::titleOf("~~~~\n```\n# still code\n~~~~\n# Real title"));
+        // letters containing the byte 0x85 (which \R without /u took for a line break), and Windows line ends
+        self::assertSame('Åland, Łódź, Хороший день', PadStore::titleOf("# Åland, Łódź, Хороший день\r\ntext"));
+        self::assertSame('Broken ?', PadStore::titleOf("# Broken \xc3"));  // never invalid UTF-8
         self::assertSame('', PadStore::titleOf("```\n# unclosed fence: everything after it is code"));
     }
 }

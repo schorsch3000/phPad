@@ -28,6 +28,9 @@ With APCu, `app/src/UpdateBuffer.php` keeps new updates in APCu instead of commi
 - **Flush:** after any response, if updates are waiting, the first request takes the job (an APCu flag), waits 2 s (`PHPAD_WRITE_BUFFER_SECONDS`), writes everything in one transaction (`INSERT OR IGNORE` with the explicit numbers; updates of pads deleted meanwhile are dropped) and repeats while more arrive, for at most 10 rounds. Because any request does this, a periodic request (Docker's health check every 30 s, a cron job with curl) writes back what a writer's job left. Checkpoints and pad deletes flush first.
 - **Flush now:** a request with the header `X-Phpad-Flush` writes everything waiting before it answers (`PadStore::flushNow()`). The Docker entrypoint sends one before it stops PHP-FPM. Harmless from anywhere: with nothing buffered it costs two APCu reads.
 - **APCu full:** the updates go straight to SQLite, under the lock and with their numbers.
+- **Locks** are APCu entries that expire after 60 s, so a lock whose holder died is freed. That is longer than anything done while holding one (a flush, or an append that writes to SQLite, each of which can wait 5 s for the database): a lock expiring under a live holder would hand out the same numbers twice. A request that cannot get a lock within 10 s answers 503, and the browser retries.
+- **Checkpoints** check `upto_seq` against stored and buffered updates (one may be appended between the checkpoint's flush and its transaction), and drop the buffered ones they cover.
+- **Lost counter:** should APCu evict the counter but not the entries, all buffered entries count as committed, so none becomes invisible or stays unwritten.
 - **Price:** if PHP-FPM restarts or crashes, the last seconds of edits are lost on the server. Open tabs send them back when they reconnect (see below); only edits no open tab has any more are gone. Without APCu, or with `PHPAD_WRITE_BUFFER_SECONDS=0`, each POST commits as before.
 
 ## What a crash loses
@@ -38,7 +41,7 @@ With APCu, `app/src/UpdateBuffer.php` keeps new updates in APCu instead of commi
 | PHP-FPM (restart, crash, OOM)   | up to about 2 s with the write buffer; nothing without it                                                                           |
 | the machine (power cut, kernel) | up to about 30 s: with `synchronous=NORMAL`, commits are in the kernel's page cache until it writes them out, plus the buffer's 2 s |
 
-These are the server's losses. After a reconnect, every tab that may edit loads the server's full state into a scratch Yjs document and compares: if its own document has more (edits the server lost), it sends the difference as a normal update (`PadSync.restoreServerState()` in `frontend/src/sync.js`). Several tabs sending the same is harmless, Yjs ignores duplicates. So edits are only gone for good if no open tab has them any more, for example when everyone closed the pad, or the same power cut took the browsers down too.
+These are the server's losses. After a reconnect, every tab that may edit waits a random 0–5 s (after a server restart all tabs reconnect at once), loads the server's full state into a scratch Yjs document and compares: if its own document has more (edits the server lost), it sends the difference as a normal update (`PadSync.restoreServerState()` in `frontend/src/sync.js`). Several tabs sending the same is harmless, Yjs ignores duplicates. So edits are only gone for good if no open tab has them any more, for example when everyone closed the pad, or the same power cut took the browsers down too.
 
 ## Data model
 

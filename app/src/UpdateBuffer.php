@@ -10,8 +10,8 @@ use PDO;
  * Write-behind for Yjs updates: a POST stores its updates in APCu and answers at once; about every
  * $interval seconds one worker writes everything collected into SQLite in a single transaction. One
  * commit per edit cost about a third of the CPU of an edit and most of the SD card writes on a
- * Raspberry Pi. The price: if PHP-FPM restarts or crashes, the last seconds of edits are lost (the
- * browsers do not send them again).
+ * Raspberry Pi. The price: if PHP-FPM restarts or crashes, the last seconds of edits are lost on the
+ * server (open tabs send them back when they reconnect).
  *
  * Sequence numbers still come from one counter for all pads and are never reused. Readers see a prefix:
  * a writer stores its entries before it raises the committed counter (both under one lock), and a
@@ -26,7 +26,18 @@ final readonly class UpdateBuffer
      */
     private const int SEQ_BLOCK = 1_000_000;
 
-    private const int LOCK_SECONDS = 5;
+    /**
+     * Lifetime of the APCu locks, which frees a lock whose holder died. It must be longer than anything done
+     * while holding one: a flush, or an append that writes to SQLite (reserving numbers, APCu full), each of
+     * which can wait busy_timeout (5 s) for the database. Expiring under a live holder would hand out the
+     * same numbers twice.
+     */
+    private const int LOCK_SECONDS = 60;
+
+    /**
+     * How long a request waits for a lock before it answers 503 (the browser retries).
+     */
+    private const float LOCK_WAIT_SECONDS = 10.0;
 
     private function __construct(
         private string $ns,
@@ -99,10 +110,7 @@ final readonly class UpdateBuffer
      */
     public function pending(string $pad, int $after): array
     {
-        $committed = apcu_fetch("{$this->ns}:committed");
-        if (!is_int($committed)) {
-            return [];
-        }
+        $committed = $this->committed();
         $out = [];
         foreach ($this->entries('/^' . preg_quote("{$this->ns}:u:$pad:", '/') . '\d+$/') as [$seq,, $data]) {
             if ($seq > $after && $seq <= $committed) {
@@ -120,16 +128,16 @@ final readonly class UpdateBuffer
     {
         $this->lock('flushing');
         try {
-            $committed = apcu_fetch("{$this->ns}:committed");
+            $committed = $this->committed();
             $entries = $this->entries('/^' . preg_quote("{$this->ns}:u:", '/') . '[A-Za-z0-9_-]+:\d+$/');
-            $entries = array_filter($entries, static fn(array $e): bool => is_int($committed) && $e[0] <= $committed);
+            $entries = array_filter($entries, static fn(array $e): bool => $e[0] <= $committed);
             if ($entries !== []) {
                 $this->insert($db, array_values($entries));
                 foreach ($entries as [$seq, $pad]) {
                     apcu_delete("{$this->ns}:u:$pad:$seq");
                 }
             }
-            if (is_int($committed)) {
+            if ($committed !== PHP_INT_MAX) {
                 apcu_store("{$this->ns}:flushed", $committed);
             }
         } finally {
@@ -171,6 +179,37 @@ final readonly class UpdateBuffer
             apcu_delete("{$this->ns}:scheduled");
             // updates appended after the flush read the counter, by requests that saw the job taken
         } while (++$rounds < 10 && $this->hasUnflushed() && apcu_add("{$this->ns}:scheduled", 1, (int) ceil($this->interval) + 30));
+    }
+
+    /**
+     * The newest buffered sequence number of $pad, 0 if none.
+     */
+    public function newest(string $pad): int
+    {
+        $seqs = array_column($this->pending($pad, 0), 'seq');
+        return $seqs === [] ? 0 : max($seqs);
+    }
+
+    /**
+     * Forgets buffered updates of $pad up to $upto: a checkpoint that covers them was stored.
+     */
+    public function dropCovered(string $pad, int $upto): void
+    {
+        foreach ($this->pending($pad, 0) as ['seq' => $seq]) {
+            if ($seq <= $upto) {
+                apcu_delete("{$this->ns}:u:$pad:$seq");
+            }
+        }
+    }
+
+    /**
+     * The highest number whose entries are stored. Should APCu have lost the counter but not the entries,
+     * all of them count, so none becomes invisible or is never written.
+     */
+    private function committed(): int
+    {
+        $committed = apcu_fetch("{$this->ns}:committed");
+        return is_int($committed) ? $committed : PHP_INT_MAX;
     }
 
     private function reserve(PDO $db, int $upto): void
@@ -226,8 +265,12 @@ final readonly class UpdateBuffer
     private function hasUnflushed(): bool
     {
         $committed = apcu_fetch("{$this->ns}:committed");
+        if (!is_int($committed)) {
+            // counter lost: entries may still be there (see committed())
+            return $this->entries('/^' . preg_quote("{$this->ns}:u:", '/') . '/') !== [];
+        }
         $flushed = apcu_fetch("{$this->ns}:flushed");
-        return is_int($committed) && (!is_int($flushed) || $committed > $flushed);
+        return !is_int($flushed) || $committed > $flushed;
     }
 
     /**
@@ -251,9 +294,10 @@ final readonly class UpdateBuffer
     private function lock(string $name): void
     {
         // held for microseconds (a few APCu calls) or one flush; the TTL frees it if a worker died holding it
-        for ($i = 0; !apcu_add("{$this->ns}:$name", 1, self::LOCK_SECONDS); $i++) {
-            if ($i > 100_000) {
-                throw new \RuntimeException("APCu lock $name not free");
+        $deadline = microtime(true) + self::LOCK_WAIT_SECONDS;
+        while (!apcu_add("{$this->ns}:$name", 1, self::LOCK_SECONDS)) {
+            if (microtime(true) > $deadline) {
+                throw new HttpError(503, 'The server is busy, retrying');
             }
             usleep(50);
         }

@@ -14,6 +14,7 @@ const SEND_DELAY = 100; // ms to collect keystrokes into one POST
 // Cursor updates are throttled, not debounced: while someone types they go out steadily, at most
 // every 250 ms, and always with the latest position (so a pause never leaves a stale cursor).
 const AWARENESS_INTERVAL = 250;
+const RESTORE_SPREAD = 5_000; // ms; see restoreServerState()
 // A publish that failed while the live connection stayed up would otherwise go unnoticed until the next
 // reconnect: open tabs ask for anything they missed this often (usually an empty answer).
 const RECONCILE_EVERY = 60_000;
@@ -103,7 +104,8 @@ export class PadSync extends EventTarget {
             // So ask the API whether the pad is there, at most every 10 s.
             if (Date.now() - (this.existsCheckedAt ?? 0) < 10_000) return;
             this.existsCheckedAt = Date.now();
-            api(`/api/pads/${this.padId}?after=${this.syncedSeq ?? 0}`).catch((err) => {
+            // after= the highest possible number: an empty answer if the pad exists, 404 if not
+            api(`/api/pads/${this.padId}?after=${Number.MAX_SAFE_INTEGER}`).catch((err) => {
                 if (err.status === 404) this.markDeleted();
             });
         };
@@ -170,7 +172,9 @@ export class PadSync extends EventTarget {
                 this.emit('loaded');
                 this.sendAwareness(); // announce ourselves; others answer with theirs
             }
-            if (reconnect) await this.restoreServerState();
+            // after a server restart every tab reconnects at once: spread the full loads out, and a tab that
+            // comes later finds what an earlier one gave back and sends nothing
+            if (reconnect) setTimeout(() => this.restoreServerState().catch(() => {}), Math.random() * RESTORE_SPREAD);
         } catch (err) {
             if (err.status === 404) this.markDeleted();
             else this.setStatus('offline');

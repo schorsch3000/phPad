@@ -56,7 +56,7 @@ final readonly class Uploads
 
         $bytes = (string) file_get_contents($tmpFile);
         // GD keeps only the first frame; rather say so than silently turn an animation into a still image
-        if ($info[2] === IMAGETYPE_GIF && $this->isAnimatedGif($bytes)) {
+        if ($info[2] === IMAGETYPE_GIF && self::isAnimatedGif($bytes)) {
             throw new HttpError(415, 'Animated GIFs are not supported (only the first frame would be kept)');
         }
 
@@ -92,11 +92,64 @@ final readonly class Uploads
     }
 
     /**
-     * More than one frame: a graphic control extension followed by an image, twice.
+     * More than one image in the file. Walks the GIF's blocks (a byte pattern missed frames whose
+     * control block follows the color table); a file it cannot follow counts as animated, so it is refused
+     * rather than flattened.
      */
-    private function isAnimatedGif(string $bytes): bool
+    public static function isAnimatedGif(string $bytes): bool
     {
-        return preg_match_all('/\x00\x21\xF9\x04.{4}\x00[\x2C\x21]/s', $bytes) > 1;
+        $len = strlen($bytes);
+        if ($len < 13) {
+            return false;
+        }
+        $pos = 13;  // header (6) and logical screen descriptor (7)
+        $flags = ord($bytes[10]);
+        if ($flags & 0x80) {
+            $pos += 3 * (2 << ($flags & 0x7));  // global color table
+        }
+        $images = 0;
+        while ($pos < $len) {
+            switch ($bytes[$pos]) {
+                case ';':  // trailer
+                    return false;
+                case '!':  // extension: label, then data sub-blocks
+                    $pos = self::skipSubBlocks($bytes, $pos + 2);
+                    break;
+                case ',':  // image: descriptor (10 bytes), local color table, LZW code size, data sub-blocks
+                    if (++$images > 1) {
+                        return true;
+                    }
+                    if ($pos + 10 > $len) {
+                        return false;
+                    }
+                    $local = ord($bytes[$pos + 9]);
+                    $pos += 10 + (($local & 0x80) ? 3 * (2 << ($local & 0x7)) : 0);
+                    $pos = self::skipSubBlocks($bytes, $pos + 1);
+                    break;
+                default:
+                    return $images > 0;  // garbage after the first image: nothing more to show
+            }
+            if ($pos < 0) {
+                return $images > 0;  // cut off
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Skips a chain of data sub-blocks (length byte, data) up to its zero terminator; -1 if it runs past the end.
+     */
+    private static function skipSubBlocks(string $bytes, int $pos): int
+    {
+        $len = strlen($bytes);
+        while ($pos < $len) {
+            $size = ord($bytes[$pos]);
+            $pos += 1 + $size;
+            if ($size === 0) {
+                return $pos;
+            }
+        }
+        return -1;
     }
 
     /**

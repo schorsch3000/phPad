@@ -151,6 +151,24 @@ final class UploadsTest extends TestCase
         $this->uploads->store($this->padId, $this->file($this->gif(3)), self::config(), self::NOW);
     }
 
+    public function testFramesAreCountedWhereverTheyStart(): void
+    {
+        // the first frame's control block follows the color table directly: a byte pattern missed it
+        self::assertTrue(Uploads::isAnimatedGif($this->gif(2)));
+        // frames without control blocks, and a loop extension before them (as most tools write it)
+        $plain = str_replace("!\xf9\x04\0\n\0\0\0", '', $this->gif(2));
+        self::assertTrue(Uploads::isAnimatedGif($plain));
+        $loop = substr($this->gif(2), 0, 19) . "!\xff\vNETSCAPE2.0\x03\x01\0\0\0" . substr($this->gif(2), 19);  // after header and color table
+        self::assertTrue(Uploads::isAnimatedGif($loop));
+        // a still image, also as GD writes it
+        self::assertFalse(Uploads::isAnimatedGif($this->gif(1)));
+        $image = imagecreatetruecolor(3, 2);
+        self::assertNotFalse($image);
+        ob_start();
+        imagegif($image);
+        self::assertFalse(Uploads::isAnimatedGif((string) ob_get_clean()));
+    }
+
     public function testImagesTooLargeForTheMemoryLimitAreRejectedBeforeDecoding(): void
     {
         // 4000x4000 needs ~80 MB to decode; a compressed palette PNG of it is tiny

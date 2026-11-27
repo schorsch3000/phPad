@@ -142,4 +142,33 @@ final class UpdateBufferTest extends TestCase
             PHP_WRAP);
         self::assertSame([1, true], $r);
     }
+
+    public function testACheckpointMayCoverUpdatesAppendedAfterItsFlush(): void
+    {
+        $r = $this->php(<<<'PHP'
+            $id = $pads->create(1);
+            // what happens between the checkpoint's flush and its transaction: another request appends
+            $buffer = Phpad\UpdateBuffer::forDatabase($file, 0.2);
+            [$seq] = $buffer->append($db, $id, ['one'], 1);
+            $before = $buffer->newest($id);
+            $pads->addCheckpoint($id, $seq, 'STATE', 'text', 'auto', 2, $config);
+            echo json_encode([$before === $seq, $pads->load($id)['checkpoint']['upto_seq'] === $seq, $pads->load($id)['updates'], $buffer->newest($id)]);
+            PHP);
+        self::assertSame([true, true, [], 0], $r);
+    }
+
+    public function testBufferedUpdatesStayVisibleAndAreWrittenIfTheCounterIsLost(): void
+    {
+        $r = $this->php(<<<'PHP'
+            $id = $pads->create(1);
+            $pads->appendUpdates($id, ['one'], 1);
+            foreach (new APCUIterator('/:committed$/') as $key => $_) {
+                apcu_delete($key);                    // evicted, the entry is still there
+            }
+            $visible = count($pads->load($id)['updates']);
+            $pads->flushSoon();
+            echo json_encode([$visible, count($stored->load($id)['updates'])]);
+            PHP);
+        self::assertSame([1, 1], $r);
+    }
 }

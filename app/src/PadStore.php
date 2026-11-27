@@ -78,24 +78,23 @@ final readonly class PadStore
             foreach ($stmt as $row) {
                 $updates[] = ['seq' => (int) $row['seq'], 'data' => base64_encode($row['data'])];
             }
-
-            $this->db->exec('COMMIT');
-
-            if ($pending !== []) {
-                $seen = array_column($updates, 'seq');
-                foreach ($pending as $u) {
-                    if ($u['seq'] > ($after ?? 0) && !in_array($u['seq'], $seen, true)) {
-                        $updates[] = ['seq' => $u['seq'], 'data' => base64_encode($u['data'])];
-                    }
-                }
-                usort($updates, static fn(array $a, array $b): int => $a['seq'] <=> $b['seq']);
-            }
-
-            return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
         } catch (\Throwable $e) {
             $this->db->exec('ROLLBACK');
             throw $e;
         }
+        $this->db->exec('COMMIT');
+
+        if ($pending !== []) {
+            $seen = array_column($updates, 'seq');
+            foreach ($pending as $u) {
+                if ($u['seq'] > ($after ?? 0) && !in_array($u['seq'], $seen, true)) {
+                    $updates[] = ['seq' => $u['seq'], 'data' => base64_encode($u['data'])];
+                }
+            }
+            usort($updates, static fn(array $a, array $b): int => $a['seq'] <=> $b['seq']);
+        }
+
+        return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
     }
 
     /**
@@ -160,10 +159,12 @@ final readonly class PadStore
                 $this->db->exec('COMMIT');
                 return (int) $latest['id'];
             }
-            // it may only cover what this pad has: its remaining updates, or what its last checkpoint covered
+            // it may only cover what this pad has: its remaining updates (stored, or appended to the buffer since
+            // the flush above), or what its last checkpoint covered
             $stmt = $this->db->prepare('SELECT COALESCE(MAX(seq), 0) FROM updates WHERE pad_id = ?');
             $stmt->execute([$id]);
-            if ($uptoSeq > max($latestUpto, (int) $stmt->fetchColumn())) {
+            $buffered = $this->buffer?->newest($id) ?? 0;
+            if ($uptoSeq > max($latestUpto, (int) $stmt->fetchColumn(), $buffered)) {
                 throw new HttpError(400, 'upto_seq is beyond the newest update of this pad');
             }
 
@@ -182,6 +183,9 @@ final readonly class PadStore
             $this->thin($id, $now, $config);
 
             $this->db->exec('COMMIT');
+            // buffered updates it covers are in its state; a flush that stores them anyway leaves rows below
+            // upto_seq, which no load returns and the next checkpoint deletes
+            $this->buffer?->dropCovered($id, $uptoSeq);
             return $checkpointId;
         } catch (\Throwable $e) {
             $this->db->exec('ROLLBACK');
@@ -276,7 +280,9 @@ final readonly class PadStore
     {
         // the same rule as titleOf() in frontend/src/titlehash.js: lines inside fenced code blocks do not count
         $fence = null;
-        foreach (preg_split('/\R/', $text) ?: [] as $line) {
+        // like the JS split(/\r?\n/). Not \R: without the u flag it also matches the byte 0x85, which is part of
+        // many UTF-8 letters (Å, ą, ń, х, ...), and the title would be cut in the middle of one
+        foreach (preg_split('/\r?\n/', $text) ?: [] as $line) {
             if ($fence !== null) {
                 if (preg_match('/^ {0,3}(`{3,}|~{3,})\s*$/', $line, $m) && $m[1][0] === $fence[0] && strlen($m[1]) >= strlen($fence)) {
                     $fence = null;
@@ -284,7 +290,7 @@ final readonly class PadStore
             } elseif (preg_match('/^ {0,3}(`{3,}|~{3,})/', $line, $m)) {
                 $fence = $m[1];
             } elseif (preg_match('/^ {0,3}#[ \t]+(.+?)[ \t#]*$/', $line, $m)) {
-                return mb_substr(trim($m[1]), 0, 200);
+                return mb_scrub(mb_substr(trim($m[1]), 0, 200), 'UTF-8');
             }
         }
         return '';
