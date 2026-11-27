@@ -14,6 +14,7 @@ The server never interprets the document. Merging happens in the browser with a 
 
 - Loading a pad: open the `EventSource` first, then load in `onopen` the latest checkpoint plus all newer updates. Live messages that arrive meanwhile are queued and applied after the load.
 - Every reconnect calls `catchUp()` with `?after=<seq>`, and open tabs also catch up every 60 s, so a live message that got lost arrives within a minute.
+- After a reconnect, a tab that may edit also gives the server back what it lost (a crash before the write buffer or the page cache reached the disk): it loads the full state into a scratch document and sends the difference if that changes the text. See [Storage](storage.md#what-a-crash-loses).
 - Sequence numbers are global across pads, not contiguous per pad. `syncedSeq` therefore only advances from load responses, never from live messages.
 - Loading reads checkpoint and updates in one read transaction (plus the write buffer, see [Storage](storage.md#write-buffer)), so a checkpoint stored in between cannot hide updates.
 

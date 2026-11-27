@@ -106,7 +106,7 @@ What each fix was about:
 | The app or container crashes | up to about 2 s (the write buffer); nothing with `PHPAD_WRITE_BUFFER_SECONDS=0`           | up to about 1 s: changed notes are saved once a second | up to 45 s on the server: saved 10 s after the last change, at the latest 45 s after the first unsaved one |
 | Power cut, kernel crash      | up to about 30 s: SQLite's commits sit in the page cache until the kernel writes them out | about 1 s: PostgreSQL syncs every commit               | up to 45 s                                                                                                 |
 
-Docmost's browsers keep the whole document and send the server what it is missing when they reconnect, so its window only loses data if no tab with those edits reconnects. phPad's browser does not send its state back. What HedgeDoc's client does on reconnect was not checked, nor were graceful shutdowns.
+Docmost's browsers keep the whole document and send the server what it is missing when they reconnect, so its window only loses data if no tab with those edits reconnects. phPad's browser did not send its state back when this was measured; it does now (after a reconnect, an open tab sends the server what it is missing), so the same holds for phPad. What HedgeDoc's client does on reconnect was not checked, nor were graceful shutdowns.
 
 ## Caveats
 

@@ -88,7 +88,8 @@ export class PadSync extends EventTarget {
     connect() {
         // Connect first, then load: live messages that arrive meanwhile are queued and applied after the load.
         this.events = new EventSource(`/events/pad/${this.padId}`);
-        this.events.onopen = () => this.catchUp();
+        // a reconnect (the tab was loaded before) may follow a server that lost recent edits: give them back
+        this.events.onopen = () => this.catchUp({ reconnect: this.loaded });
         this.events.onmessage = (e) => {
             const msg = JSON.parse(e.data);
             if (this.loaded) this.handle(msg);
@@ -154,7 +155,7 @@ export class PadSync extends EventTarget {
     }
 
     /** Loads everything newer than what this tab has (all of it on the first call). Runs on every (re)connect. */
-    async catchUp() {
+    async catchUp({ reconnect = false } = {}) {
         this.lastCatchUp = Date.now();
         try {
             const after = this.syncedSeq === null ? '' : `?after=${this.syncedSeq}`;
@@ -169,9 +170,37 @@ export class PadSync extends EventTarget {
                 this.emit('loaded');
                 this.sendAwareness(); // announce ourselves; others answer with theirs
             }
+            if (reconnect) await this.restoreServerState();
         } catch (err) {
             if (err.status === 404) this.markDeleted();
             else this.setStatus('offline');
+        }
+    }
+
+    /**
+     * Sends the server what this tab has and the server does not. The server confirms an edit before it
+     * is on disk for good (the write buffer keeps it in memory for a moment, SQLite in the page cache), so
+     * a crash or power cut can lose edits that every open tab still has. After a reconnect, the tab loads
+     * the server's full state into a scratch document and, if its own document has more, sends the
+     * difference as a normal update. Several tabs sending the same is harmless: Yjs ignores duplicates.
+     */
+    async restoreServerState() {
+        if (!this.canWrite || this.status === 'deleted') return;
+        const server = new Y.Doc();
+        try {
+            const data = await api(`/api/pads/${this.padId}`);
+            if (data.checkpoint) Y.applyUpdate(server, fromBase64(data.checkpoint.state));
+            for (const u of data.updates) Y.applyUpdate(server, fromBase64(u.data));
+            const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(server));
+            // the difference always carries the whole delete set; it matters only if it changes the text
+            const before = server.getText('md').toString();
+            Y.applyUpdate(server, missing);
+            if (server.getText('md').toString() === before) return;
+            this.pending.push({ update: missing, at: performance.now() });
+            this.dirtySince ??= Date.now();
+            this.scheduleSend();
+        } finally {
+            server.destroy();
         }
     }
 

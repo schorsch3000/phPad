@@ -1,5 +1,7 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+    DATA,
     createPad,
     editorText,
     expect,
@@ -196,4 +198,42 @@ test('an edit whose live message got lost still arrives (periodic reconciliation
     });
     await typeInEditor(alice.page, 'sent while Bob missed it');
     await expect(editorText(bob.page)).toContainText('sent while Bob missed it', { timeout: 10_000 });
+});
+
+/** Runs SQL against the test stack's database. */
+function sql(query, ...params) {
+    const code =
+        '$db = new PDO("sqlite:" . $argv[1]); $s = $db->prepare($argv[2]); $s->execute(array_slice($argv, 3)); echo json_encode($s->fetchAll(PDO::FETCH_NUM));';
+    return JSON.parse(
+        execFileSync('php', ['-r', code, `${DATA}/phpad.sqlite`, query, ...params], { encoding: 'utf8' }),
+    );
+}
+
+test('edits the server lost come back from the open tabs when they reconnect', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    const path = await createPad(alice.page);
+    const id = path.split('/')[2];
+    await typeInEditor(alice.page, 'kept only by the open tab');
+    await expect(alice.page.locator('.status')).toContainText('Synced');
+
+    // the server loses everything it had stored for the pad (a crash before the write buffer or the
+    // page cache reached the disk), once the edits are in the database file
+    await expect
+        .poll(() => sql('SELECT count(*) FROM updates WHERE pad_id = ?', id)[0][0], { timeout: 10_000 })
+        .toBeGreaterThan(0);
+    sql('DELETE FROM updates WHERE pad_id = ?', id);
+    sql('DELETE FROM checkpoints WHERE pad_id = ?', id);
+
+    // the server comes back: the tab reconnects and gives back what the server is missing
+    await stopNginx();
+    await expect(alice.page.locator('.status')).toContainText('Offline');
+    startNginx();
+    await expect(alice.page.locator('.status')).toContainText('Synced', { timeout: 30_000 });
+
+    const bob = await newUser(browser, 'Bob');
+    await login(bob.page, 'user');
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toContainText('kept only by the open tab', { timeout: 15_000 });
 });
