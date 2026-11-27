@@ -98,6 +98,45 @@ final class PadStoreTest extends TestCase
         self::assertNull($this->pads->load($id, $s2)['checkpoint']);
     }
 
+    public function testCheckpointBoundsAreCheckedPerPadNotGlobally(): void
+    {
+        $a = $this->pads->create(self::NOW);
+        $b = $this->pads->create(self::NOW);
+        // interleaved: sequence numbers are shared by all pads
+        $a1 = $this->pads->appendUpdate($a, 'a1', self::NOW);
+        $this->pads->appendUpdate($b, 'b1', self::NOW);
+        $a2 = $this->pads->appendUpdate($a, 'a2', self::NOW);
+        $b2 = $this->pads->appendUpdate($b, 'b2', self::NOW);
+
+        // pad A cannot claim to cover B's newer sequence number
+        try {
+            $this->pads->addCheckpoint($a, $b2, 'A', 'x', 'auto', self::NOW, $this->config);
+            self::fail('accepted an upto_seq beyond pad A');
+        } catch (HttpError $e) {
+            self::assertSame(400, $e->status);
+        }
+        self::assertSame([$a1, $a2], array_column($this->pads->load($a)['updates'], 'seq'), 'nothing was deleted');
+        $this->pads->addCheckpoint($a, $a2, 'A', 'x', 'auto', self::NOW, $this->config);
+    }
+
+    public function testRetriedCheckpointIsAcceptedOnceEvenWhenNoUpdatesAreLeft(): void
+    {
+        $a = $this->pads->create(self::NOW);
+        $b = $this->pads->create(self::NOW);
+        $a1 = $this->pads->appendUpdate($a, 'a1', self::NOW);
+        $b1 = $this->pads->appendUpdate($b, 'b1', self::NOW);
+        $first = $this->pads->addCheckpoint($a, $a1, 'STATE', 'x', 'auto', self::NOW, $this->config);
+        $this->pads->addCheckpoint($b, $b1, 'B', 'x', 'auto', self::NOW, $this->config);
+        self::assertSame(0, $this->countRows('SELECT COUNT(*) FROM updates'), 'the whole updates table is empty now');
+
+        // the response of the first request got lost; the browser sends the same checkpoint again
+        self::assertSame($first, $this->pads->addCheckpoint($a, $a1, 'STATE', 'x', 'auto', self::NOW, $this->config));
+        self::assertSame(1, $this->countRows("SELECT COUNT(*) FROM checkpoints WHERE pad_id = '$a'"));
+
+        // a different state for the same position (e.g. a restore) is a new checkpoint
+        self::assertNotSame($first, $this->pads->addCheckpoint($a, $a1, 'RESTORED', 'y', 'restore', self::NOW, $this->config));
+    }
+
     public function testOlderCheckpointIsRejected(): void
     {
         $id = $this->pads->create(self::NOW);

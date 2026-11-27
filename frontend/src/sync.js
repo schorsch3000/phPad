@@ -14,6 +14,9 @@ const SEND_DELAY = 100; // ms to collect keystrokes into one POST
 // Cursor updates are throttled, not debounced: while someone types they go out steadily, at most
 // every 250 ms, and always with the latest position (so a pause never leaves a stale cursor).
 const AWARENESS_INTERVAL = 250;
+// A publish that failed while the live connection stayed up would otherwise go unnoticed until the next
+// reconnect: open tabs ask for anything they missed this often (usually an empty answer).
+const RECONCILE_EVERY = 60_000;
 const CHECKPOINT_IDLE = 60_000; // checkpoint after this much quiet time following local edits
 const CHECKPOINT_MAX = 300_000; // ... or at the latest this long after the first unsaved edit
 // Bursts are sent as single keystrokes with their timing, so others can replay them as typed.
@@ -95,9 +98,17 @@ export class PadSync extends EventTarget {
             if (this.events.readyState !== EventSource.OPEN) this.setStatus('offline');
         };
         window.addEventListener('online', () => this.catchUp());
+
+        this.reconcileEvery = RECONCILE_EVERY; // tests shorten it
+        this.lastCatchUp = Date.now();
+        this.reconcileTimer = setInterval(() => {
+            if (this.loaded && this.status === 'synced' && Date.now() - this.lastCatchUp >= this.reconcileEvery)
+                this.catchUp();
+        }, 1000);
     }
 
     disconnect() {
+        clearInterval(this.reconcileTimer);
         this.leave();
         this.events?.close();
         this.awareness.destroy();
@@ -134,6 +145,7 @@ export class PadSync extends EventTarget {
 
     /** Loads everything newer than what this tab has (all of it on the first call). Runs on every (re)connect. */
     async catchUp() {
+        this.lastCatchUp = Date.now();
         try {
             const after = this.syncedSeq === null ? '' : `?after=${this.syncedSeq}`;
             const data = await api(`/api/pads/${this.padId}${after}`);

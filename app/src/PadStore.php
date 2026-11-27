@@ -46,29 +46,40 @@ final readonly class PadStore
      */
     public function load(string $id, ?int $after = null): array
     {
-        $stmt = $this->db->prepare('SELECT title FROM pads WHERE id = ?');
-        $stmt->execute([$id]);
-        $title = (string) $stmt->fetchColumn();
+        // One read transaction, so all queries see the same state. Otherwise a checkpoint stored between
+        // reading the old checkpoint and reading the updates would hide the updates it covers (it deletes
+        // them), and the client would never get them.
+        $this->db->exec('BEGIN');
+        try {
+            $stmt = $this->db->prepare('SELECT title FROM pads WHERE id = ?');
+            $stmt->execute([$id]);
+            $title = (string) $stmt->fetchColumn();
 
-        // With $after, the checkpoint is only needed when it covers updates the client has not seen:
-        // those updates were deleted when the checkpoint was stored.
-        $checkpoint = null;
-        $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad_id = ? AND upto_seq > ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
-        $stmt->execute([$id, $after ?? -1]);
-        $row = $stmt->fetch();
-        if ($row !== false) {
-            $checkpoint = ['id' => (int) $row['id'], 'upto_seq' => (int) $row['upto_seq'], 'state' => base64_encode($row['state'])];
-            $after = (int) $row['upto_seq'];
+            // With $after, the checkpoint is only needed when it covers updates the client has not seen:
+            // those updates were deleted when the checkpoint was stored.
+            $checkpoint = null;
+            $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad_id = ? AND upto_seq > ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
+            $stmt->execute([$id, $after ?? -1]);
+            $row = $stmt->fetch();
+            if ($row !== false) {
+                $checkpoint = ['id' => (int) $row['id'], 'upto_seq' => (int) $row['upto_seq'], 'state' => base64_encode($row['state'])];
+                $after = (int) $row['upto_seq'];
+            }
+
+            $stmt = $this->db->prepare('SELECT seq, data FROM updates WHERE pad_id = ? AND seq > ? ORDER BY seq');
+            $stmt->execute([$id, $after ?? 0]);
+            $updates = [];
+            foreach ($stmt as $row) {
+                $updates[] = ['seq' => (int) $row['seq'], 'data' => base64_encode($row['data'])];
+            }
+
+            $this->db->exec('COMMIT');
+
+            return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
+        } catch (\Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
         }
-
-        $stmt = $this->db->prepare('SELECT seq, data FROM updates WHERE pad_id = ? AND seq > ? ORDER BY seq');
-        $stmt->execute([$id, $after ?? 0]);
-        $updates = [];
-        foreach ($stmt as $row) {
-            $updates[] = ['seq' => (int) $row['seq'], 'data' => base64_encode($row['data'])];
-        }
-
-        return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
     }
 
     /**
@@ -116,15 +127,24 @@ final readonly class PadStore
     {
         $this->db->exec('BEGIN IMMEDIATE');
         try {
-            $stmt = $this->db->prepare('SELECT COALESCE(MAX(upto_seq), 0) FROM checkpoints WHERE pad_id = ?');
+            // everything is checked against this pad only: sequence numbers are shared by all pads
+            $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad_id = ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
             $stmt->execute([$id]);
-            if ($uptoSeq < (int) $stmt->fetchColumn()) {
+            $latest = $stmt->fetch() ?: null;
+            $latestUpto = $latest === null ? 0 : (int) $latest['upto_seq'];
+            if ($uptoSeq < $latestUpto) {
                 throw new HttpError(409, 'A newer checkpoint exists');
             }
-            $stmt = $this->db->prepare('SELECT COALESCE(MAX(seq), 0) FROM updates');
-            $stmt->execute();
-            if ($uptoSeq > (int) $stmt->fetchColumn()) {
-                throw new HttpError(400, 'upto_seq is beyond the newest update');
+            // a retry of a checkpoint that was stored (but whose response got lost): nothing to do
+            if ($latest !== null && $uptoSeq === $latestUpto && $latest['state'] === $state) {
+                $this->db->exec('COMMIT');
+                return (int) $latest['id'];
+            }
+            // it may only cover what this pad has: its remaining updates, or what its last checkpoint covered
+            $stmt = $this->db->prepare('SELECT COALESCE(MAX(seq), 0) FROM updates WHERE pad_id = ?');
+            $stmt->execute([$id]);
+            if ($uptoSeq > max($latestUpto, (int) $stmt->fetchColumn())) {
+                throw new HttpError(400, 'upto_seq is beyond the newest update of this pad');
             }
 
             $stmt = $this->db->prepare('INSERT INTO checkpoints (pad_id, upto_seq, state, text, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)');

@@ -177,3 +177,23 @@ test('cursor updates go out at most every 250 ms and end with the final position
         });
     await expect.poll(seenByBob).toBe(own);
 });
+
+test('an edit whose live message got lost still arrives (periodic reconciliation)', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await bob.page.goto(path);
+    await expect(editorText(bob.page)).toBeVisible();
+
+    // Bob's live connection stays up but drops the next update messages, as if their publish had failed
+    await bob.page.evaluate(() => {
+        const sync = window.phpadSync;
+        const handle = sync.handle.bind(sync);
+        sync.handle = (msg) => (msg.type === 'update' ? undefined : handle(msg));
+        sync.reconcileEvery = 2000;
+    });
+    await typeInEditor(alice.page, 'sent while Bob missed it');
+    await expect(editorText(bob.page)).toContainText('sent while Bob missed it', { timeout: 10_000 });
+});
