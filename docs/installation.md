@@ -8,7 +8,7 @@ This page installs phPad on a web server with nginx (with the nchan module) and 
 - **PHP 8.4 with PHP-FPM** and the extensions `pdo_sqlite`, `gd` (with PNG, JPEG, GIF and WebP support) and `mbstring`.
 - **Recommended: APCu** (`php8.4-apcu`). With it, phPad caches its config, batches database writes and keeps rate-limit counters in memory. Without it everything still works, with noticeably more database work, which matters with more than a handful of people. **But only if nobody else can run PHP code under the same PHP-FPM master process:** see [APCu and other users](#apcu-and-other-users).
 - **SSH access with rsync**, for deploying from a checkout of this repository.
-- **On the machine you deploy from:** `make`, Node.js 20+ and npm. The deploy builds the JavaScript and CSS there; the built files are not part of the repository.
+- **On the machine you deploy from:** `make`, Node.js 22+ and npm. The deploy builds the JavaScript and CSS there; the built files are not part of the repository.
 
 No Node.js, Composer or other tools are needed on the server.
 

@@ -37,6 +37,7 @@ frontend/          JS source (CodeMirror 6, Yjs, markdown-it, DOMPurify), bundle
 docker/            the Docker image's configs and entrypoint
 docs/              this documentation
 tests/php/         PHPUnit tests
+tests/js/          Node tests of the browser's sync logic
 tests/e2e/         Playwright tests
 dev/               local nginx and php-fpm config templates, start/stop/deploy scripts, the load test
 ```
@@ -55,7 +56,7 @@ Every response carries `X-Phpad-Version`, a short hash of `htdocs/assets/manifes
 
 ## Endpoints
 
-All `POST`s and `DELETE`s from logged-in users need the `X-CSRF-Token` header, except login and the presentation control calls, where the control token in the body is the secret. Anonymous requests carry no token: there is no login to abuse. "write" means the request needs write access under the current access level.
+Yjs updates, saved versions and cursor data that are not well-formed Yjs data are refused with 400 (see [Live sync](sync.md#nchan)). All `POST`s and `DELETE`s from logged-in users need the `X-CSRF-Token` header, except login and the presentation control calls, where the control token in the body is the secret. Anonymous requests carry no token: there is no login to abuse. "write" means the request needs write access under the current access level.
 
 Pages (they all serve the same app shell):
 
@@ -77,7 +78,7 @@ Pads:
 - `POST /api/pads` (write) — creates a pad and returns its id.
 - `GET /api/pads?ids={id},{id},…` (read) — which of these pads (at most 100) exist, for the start page's recent list. IDs cannot be guessed, so this reveals nothing a request per pad would not.
 - `GET /api/pads/{id}[?after={seq}]` (read) — returns the title, the newest checkpoint state and the updates after it, base64-encoded.
-- `POST /api/pads/{id}/updates` (write) — body: `{steps: [{t, u}]}`, 1–100 Yjs updates (base64) with ms offsets 0–5000. Stores each as its own update, then publishes `{type:"update", seq, steps, client}` (`seq` of the last step).
+- `POST /api/pads/{id}/updates` (write) — body: `{steps: [{t, u}]}`, 1–100 Yjs updates (base64) with ms offsets 0–5000. Gives each its own sequence number, stores them (in the write buffer, then as one row per pad and flush; see [Storage](storage.md)), and publishes `{type:"update", seq, steps, client}` (`seq` of the last step).
 - `POST /api/pads/{id}/awareness` (read) — cursor and presence. Published only, never stored. Rate-limited.
 - `POST /api/pads/{id}/checkpoints` (write) — body: state, text, `upto_seq`. Stores the checkpoint, deletes the updates it covers, thins old checkpoints, and updates the title from the first H1.
 - `GET /api/pads/{id}/checkpoints` (read) — the history list.
@@ -96,7 +97,7 @@ Images:
 Presentations:
 
 - `POST /api/pads/{id}/presentations` (read) — returns `{pid, control_token}`.
-- `POST /api/presentations/{pid}/slide {token, slide}` — the presenter changes slides. Stored and published.
+- `POST /api/presentations/{pid}/slide {token, slide}` — the presenter changes slides. Stored and published, with the sending tab's client id (the presenter's speaker view follows).
 - `POST /api/presentations/{pid}/heartbeat {token}` — every ~10 s, published as well.
 - `POST /api/presentations/{pid}/end {token}` — the end button.
 - `GET /api/presentations/{pid}` — the current slide and whether it has ended. Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.

@@ -10,10 +10,11 @@ Everything goes through the Makefile (`make` lists the targets):
 make install        # Composer + npm dev tools, pretty-php PHAR, enables the pre-commit hook
 make build          # bundle frontend/src -> htdocs/assets (not in git; up, test-e2e and deploy run it)
 make up / make down # local stack on http://localhost:8080 (passwords: user / admin)
-make check          # everything: analyse + format-check + test (PHPUnit and e2e)
+make check          # everything: analyse + format-check + test (PHPUnit, Node and e2e)
 make pre-commit     # what the git hook runs: like check, without the e2e tests (CI runs them)
 make analyse        # lint-php, stan (PHPStan level 8), rector-check, eslint
 make test-php       # PHPUnit;  vendor/bin/phpunit --filter 'AuthTest::testAccessLevels' for one test
+make test-js        # Node tests of the browser's sync logic (tests/js/)
 make test-e2e       # Playwright, starts its own stack on :8181;  npx playwright test -g "presenter" for one
 make fix            # applies Rector, then formats (pretty-php for PHP, Prettier for the rest)
 make deploy         # build, then rsync app/ and htdocs/ to DEPLOY_DIR (see Installation)
@@ -38,9 +39,9 @@ All as a normal user, with no root needed once the packages are installed (`ngin
 - Plain ES modules, no framework, bundled with esbuild (`frontend/build.mjs`). Frontend changes are not visible until `make build`.
 - `htdocs/assets/` is build output and gitignored; `make deploy` builds it before uploading, and without it the PHP shell answers 503 with a hint.
 - Built files carry content hashes, so nginx can serve `/assets/` with a one-year `immutable` cache; `htdocs/assets/manifest.json` tells `App::shell()` the current entry script and stylesheet.
-- The start page loads about 10 KB of JavaScript. The editor views are lazy-loaded chunks (the start page preloads them when the browser is idle). A tab still running an older build may request a chunk that a deploy removed; it then reloads once.
+- The start page loads only a small entry script and its own view. The editor views are lazy-loaded chunks (the start page preloads them when the browser is idle). A tab still running an older build may request a chunk that a deploy removed; it then reloads once.
 - Views import `navigate` from `router.js`, never from `main.js`, because importing `main.js` would copy the stylesheet into every chunk.
-- Build DOM with `h()` from `dom.js` (text nodes only). Rendered Markdown goes through DOMPurify (`markdown.js`). Colors are CSS variables in `style.css`, with a dark set under `prefers-color-scheme`.
+- Build DOM with `h()` from `dom.js` (text nodes only). Rendered Markdown goes through DOMPurify (`markdown.js`). Colors are CSS variables in `style.css`, with a dark set for `prefers-color-scheme` and for the chosen theme (`data-theme`, see [Features](features.md#look)).
 
 ## Conventions
 
@@ -58,7 +59,7 @@ All as a normal user, with no root needed once the packages are installed (`ngin
 - **Node** (`tests/js/`, `make test-js`, Node's built-in test runner, no extra dependency): the browser's sync decisions with Yjs alone, deterministically (which update reaches whom is up to the test, no timing). Logic worth testing this way lives in its own module without browser APIs, like `frontend/src/recovery.js`.
 - **Playwright** (`tests/e2e/`, Chromium, several browser contexts in one test). They change `config.php` through `writeConfig()` in `tests/e2e/helpers.js` (base config + test defaults + changes), and `resetConfig()` runs before each test. Rate limits are off in e2e except in the test that checks them.
 - `tests/e2e/persistence.spec.js` restarts the whole stack (`restartServer()`: the flush request from [Operation](operations.md), then `dev/down` and `dev/up` on the same data) after closing every browser, so nothing can come back from an open tab, and checks pads, history, images and the admin list. A restart right after typing without the flush request loses the last edits (the write buffer), which is why the helper sends it.
-- e2e tests must open browser contexts through `newUser()` from `tests/e2e/helpers.js` and import `test` from there: its automatic fixture closes them after each test. Chromium uses many processes, and in a container with a process limit (`/sys/fs/cgroup/pids.max`), leaked contexts exhausted it once and crashed the whole session.
+- e2e tests must open browser contexts through `newUser()` from `tests/e2e/helpers.js` and import `test` from there: its automatic fixture closes them after each test. Chromium uses many processes, and in a container with a process limit (`/sys/fs/cgroup/pids.max`), leaked contexts can exhaust it and crash the whole session.
 - Run long e2e or `make check` runs detached (`setsid nohup make check > dev/run/check.log 2>&1 &`) and poll the log, so a crash cannot take the session down.
 - Docker is not needed for development: check config changes with `nginx -t` / `php-fpm8.4 -t` on rewritten copies, and `docker/smoke-test.sh` against `make up`; CI builds and smoke-tests the real image.
 - **Load test:** `dev/loadtest.mjs`, see [Live sync](sync.md#load-test).
@@ -69,6 +70,6 @@ GitHub Actions on `schorsch3000/phpad`, two workflows:
 
 - `ci.yml`:
     - `php`: `make lint-php stan rector-check format-check-php test-php`
-    - `frontend`: `make eslint format-check-js build`
+    - `frontend`: `make eslint format-check-js test-js build`
     - `e2e`: installs nginx, nchan, PHP-FPM and Chromium, runs `make test-e2e` as a normal user, and uploads the Playwright report when it fails
 - `docker.yml`: builds the image, runs `docker/smoke-test.sh` against it, and pushes `ghcr.io/<owner>/phpad` (amd64 + arm64) from main and version tags
