@@ -1,7 +1,7 @@
 // Recovery after a reconnect (missingOnServer() in frontend/src/recovery.js), with Yjs only: no browser,
 // no server, no timing. Each tab and the server are Y.Docs, and the tests decide exactly which updates
 // reach whom, so lost writes and missed live messages happen deterministically.
-//   node --test tests/js/   (make test-js)
+//   node --test tests/js/*.test.mjs   (make test-js)
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

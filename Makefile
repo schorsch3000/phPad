@@ -100,7 +100,7 @@ test-php: vendor ## PHPUnit
 	vendor/bin/phpunit
 
 test-js: node_modules ## Node tests of the browser's sync logic (Yjs only, no browser)
-	node --test tests/js/
+	node --test tests/js/*.test.mjs
 
 test-e2e: build ## Playwright end-to-end tests (starts its own stack on :8181)
 	npx playwright test
