@@ -590,7 +590,8 @@ final readonly class App
             throw new HttpError(400, 'Expected slide (int)');
         }
         $this->presentations->setSlide($pid, $slide, $this->now);
-        $this->publisher->publish($this->channel('pres', $pid), ['type' => 'slide', 'slide' => $slide]);
+        // client: the presenter's other window (speaker view) follows, the sending one ignores its own echo
+        $this->publisher->publish($this->channel('pres', $pid), ['type' => 'slide', 'slide' => $slide, 'client' => $this->clientId()]);
         Http::json(['ok' => true]);
     }
 

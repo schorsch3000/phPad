@@ -24,6 +24,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
 - The start page marks recently opened pads that no longer exist on the server, with a button that removes them from the list.
 - `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
+- Presentations: speaker notes (`Note:` in a slide) and a speaker view in a second window with the notes, the next slide and a clock; `----` also starts a slide.
 - Download a pad as Markdown or as a standalone web page, or print it (or save it as PDF) without the editor around it.
 - Math: `$…$`, `$$…$$` and ` ```math ` blocks, drawn with KaTeX (loaded only when a pad has math).
 - `:::spoiler Title` blocks, collapsed until clicked.

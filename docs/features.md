@@ -65,6 +65,8 @@ How phPad's features work, for developers. What users can type is in [Writing](w
 ## Presentations
 
 - Slides are separated by `---`. A slide is the largest 16:9 area that fits the window (thin margin), and its text scales with it, so a slide looks the same on a laptop and a projector. The controls float over the slide and fade out after 2.5 s without mouse movement (they stay while hovered or focused); `F` or the button toggles fullscreen. Arrow keys, Page Up/Down, Space, Home and End navigate.
+- `----` (HedgeDoc's vertical slides) also starts a slide; phPad shows them in one row. A line starting with `Note:` (reveal.js, HedgeDoc) starts the slide's speaker notes, which only the speaker view shows (`slideNotes()` in `markdown.js`).
+- "Speaker view" (presenter only) opens `…/present/<pid>?speaker` in a second window, for the presenter's own screen: the slide, the next slide, the notes and a clock. `window.open` copies the tab's `sessionStorage`, so the window has the control token too; both windows control the presentation. Slide messages carry the sending tab's client id: the presenter's other window follows them, the sender ignores its own echo (otherwise quick clicks could jump back).
 - Starting a presentation creates a presentation ID. The link contains the pad ID and the presentation ID. Everyone who opens that link follows the presenter's current slide.
 - The presenter gets a control token, stored in their browser. Viewers only follow.
 - Slide changes are published over nchan. The current slide is also stored in SQLite, so late joiners start on the right slide.

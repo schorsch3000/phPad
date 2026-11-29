@@ -211,4 +211,6 @@ The format button in the toolbar (or <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F<
 
 ## Presentations
 
-"Present" in a pad's toolbar shows the pad as slides, split at lines with only `---`. Everyone with the viewer link follows along.
+"Present" in a pad's toolbar shows the pad as slides, split at lines with only `---` (or `----`). Everyone with the viewer link follows along.
+
+A line starting with `Note:` begins the slide's speaker notes: they are not on the slide. "Speaker view" opens a second window for your own screen with the notes, the next slide and a clock; both windows control the presentation.

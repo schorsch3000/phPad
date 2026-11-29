@@ -1316,6 +1316,51 @@ button.avatar {
     max-height: calc(var(--slide-w) * 9 / 16 * 0.7);
     object-fit: contain;
 }
+/* speaker view: the slide on the left, the next slide and the notes on the right, controls always shown */
+.present.speaker {
+    display: grid;
+    grid-template-columns: 62vw minmax(0, 1fr);
+    --slide-w: min(calc(62vw - 2 * var(--gap)), calc((100dvh - 80px) * 16 / 9));
+}
+.present.speaker .stage {
+    position: relative;
+    inset: auto;
+    padding-bottom: 56px;
+}
+.speaker-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    padding: 16px 16px 72px 0;
+}
+.speaker-label {
+    color: #a1a1aa;
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.speaker-next {
+    --slide-w: calc(38vw - 32px);
+}
+.speaker-clock {
+    float: right;
+    color: #fafafa;
+    font-variant-numeric: tabular-nums;
+}
+.speaker-notes.markdown {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    max-width: none;
+    color: #fafafa;
+    font-size: 20px;
+}
+.present.speaker .present-foot {
+    opacity: 1;
+    pointer-events: auto;
+}
 /* controls float over the slide and fade out while the mouse rests; hovering or focusing them keeps them */
 .present-foot {
     position: absolute;

@@ -1,11 +1,13 @@
 // Presentation: the presenter (holder of the control token) changes slides; everyone else with the link follows.
 // The slides are the pad's text split at "---" lines and update live while the pad is edited.
+// The presenter can open a speaker view (?speaker, a second window for the laptop screen): the slide, the
+// next one, the speaker notes ("Note:" in a slide) and a clock. Both windows control the presentation.
 
-import { api } from '../api.js';
+import { api, clientId } from '../api.js';
 import { h, icon, toast } from '../dom.js';
 import { getPresenterToken } from '../local.js';
 import { navigate } from '../router.js';
-import { renderInto, splitSlides } from '../markdown.js';
+import { renderInto, slideNotes, splitSlides } from '../markdown.js';
 import { PadSync } from '../sync.js';
 import { showTitleInUrl, titleOf } from '../titlehash.js';
 
@@ -15,6 +17,7 @@ const PRESENTER_TIMEOUT = 35_000; // the server's 30 s plus some slack
 export function presentView(root, me, padId, pid) {
     const token = getPresenterToken(pid);
     const isPresenter = token !== null;
+    const speaker = isPresenter && new URLSearchParams(location.search).has('speaker');
     const sync = new PadSync(padId, { canWrite: false });
     const timers = [];
     let events = null;
@@ -36,8 +39,34 @@ export function presentView(root, me, padId, pid) {
         isPresenter ? 'You are presenting' : 'Live',
     );
 
+    // the speaker view's side panel: the next slide, the notes, the time since it opened
+    const nextEl = h('section', { class: 'slide markdown' });
+    const notesEl = h('div', { class: 'speaker-notes markdown' });
+    const clock = h('span', { class: 'speaker-clock' }, '0:00');
+    const startedAt = Date.now();
+    const side = speaker
+        ? h(
+              'aside',
+              { class: 'speaker-side' },
+              h('div', { class: 'speaker-label' }, 'Next'),
+              h('div', { class: 'speaker-next' }, nextEl),
+              h('div', { class: 'speaker-label' }, 'Notes ', clock),
+              notesEl,
+          )
+        : null;
+
     const controls = isPresenter
         ? [
+              !speaker &&
+                  h(
+                      'button',
+                      {
+                          class: 'btn on-dark',
+                          onclick: openSpeakerView,
+                          title: 'A second window with the notes and the next slide, for your own screen',
+                      },
+                      'Speaker view',
+                  ),
               h('button', { class: 'btn on-dark', onclick: copyLink }, icon('link', 14), 'Copy viewer link'),
               h('button', { class: 'btn on-dark', onclick: end }, 'End presentation'),
           ]
@@ -55,8 +84,9 @@ export function presentView(root, me, padId, pid) {
     );
     const presentEl = h(
         'div',
-        { class: 'present' },
+        { class: speaker ? 'present speaker' : 'present' },
         h('div', { class: 'stage' }, slideEl),
+        side,
         h(
             'footer',
             { class: 'present-foot' },
@@ -99,8 +129,32 @@ export function presentView(root, me, padId, pid) {
 
     function renderSlide() {
         current = Math.max(0, Math.min(current, slides.length - 1));
-        renderInto(slideEl, slides[current] ?? '');
+        const { body, notes } = slideNotes(slides[current] ?? '');
+        renderInto(slideEl, body);
         counter.textContent = `${current + 1} / ${slides.length}`;
+        if (speaker) {
+            if (current + 1 < slides.length) renderInto(nextEl, slideNotes(slides[current + 1]).body);
+            else nextEl.replaceChildren(h('p', { class: 'muted' }, 'End of the presentation'));
+            if (notes) renderInto(notesEl, notes);
+            else
+                notesEl.replaceChildren(
+                    h('p', { class: 'muted' }, 'No notes for this slide. Start them with "Note:".'),
+                );
+        }
+    }
+
+    function openSpeakerView() {
+        // the new window gets a copy of this tab's sessionStorage, and with it the control token
+        const w = window.open(`${location.pathname}?speaker`, `phpad-speaker-${pid}`, 'popup,width=1100,height=700');
+        if (!w) toast('The browser blocked the window: allow pop-ups for this site');
+    }
+    if (speaker) {
+        timers.push(
+            setInterval(() => {
+                const s = Math.floor((Date.now() - startedAt) / 1000);
+                clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+            }, 1000),
+        );
     }
 
     /** Local navigation: the presenter publishes it, a viewer stops following. */
@@ -176,7 +230,8 @@ export function presentView(root, me, padId, pid) {
         lastBeat = Date.now();
         if (msg.type === 'slide') {
             presenterSlide = msg.slide;
-            if (follow && !isPresenter) {
+            // the presenter's other window (speaker view, or the slides) changed the slide: follow it
+            if (isPresenter ? msg.client !== clientId && msg.slide !== current : follow) {
                 current = msg.slide;
                 renderSlide();
             }

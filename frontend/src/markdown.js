@@ -109,12 +109,25 @@ export function renderMarkdown(text) {
     return DOMPurify.sanitize(md.render(text), { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form'] });
 }
 
-/** Slides are separated by a line containing only "---". */
+/**
+ * Slides are separated by a line containing only "---", or "----" (HedgeDoc's vertical slides, which
+ * phPad shows in the same row: one after the other).
+ */
 export function splitSlides(text) {
     return text
-        .split(/^---[ \t]*$/m)
+        .split(/^-{3,4}[ \t]*$/m)
         .map((s) => s.trim())
         .filter((s, i, all) => s !== '' || all.length === 1);
+}
+
+/**
+ * A slide's speaker notes: everything from a line starting with "Note:" (as in HedgeDoc and reveal.js).
+ * Only the speaker view shows them.
+ */
+export function slideNotes(slide) {
+    const m = /^[ \t]*notes?:[ \t]?/im.exec(slide);
+    if (!m) return { body: slide, notes: '' };
+    return { body: slide.slice(0, m.index).trim(), notes: slide.slice(m.index + m[0].length).trim() };
 }
 
 /**
