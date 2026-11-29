@@ -14,9 +14,15 @@
 // (default 100). CHECKPOINT_MS: one person per pad saves a version (checkpoint) this often, like the
 // browser does every minute or two, also while others type (default 0: off). RESULT_JSON=1: also print
 // each stage's results as one JSON line.
+// RESTART_AT=40 RESTART_CMD='…': run the command (e.g. restart the server) that many seconds into each
+// stage while everyone keeps typing. People reconnect like the browser: live connection again, catch-up,
+// then after 0–5 s send what the server lacks; unsent edits are kept and sent again. Errors until
+// everyone is back count separately ("restart errors"); afterwards there must be none.
 
+import { exec } from 'node:child_process';
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
+import { missingOnServer } from '../frontend/src/recovery.js';
 
 const BASE = (process.env.PHPAD_URL || 'http://localhost:8080').replace(/\/$/, '');
 const PASSWORD = process.env.PHPAD_PASSWORD;
@@ -39,6 +45,9 @@ const b64 = (bytes) => Buffer.from(bytes).toString('base64');
 const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
 const BATCH_MS = Number(process.env.BATCH_MS || 100);
 const CHECKPOINT_MS = Number(process.env.CHECKPOINT_MS || 0);
+const RESTART_AT = Number(process.env.RESTART_AT || 0);
+const RESTART_CMD = process.env.RESTART_CMD || '';
+const RESTORE_SPREAD = 5000; // like the browser (sync.js): after a reconnect, recover within 0-5 s
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now();
 
@@ -105,17 +114,20 @@ class Person {
             this.stage.requests++;
             if (res.status === 429) this.stage.limited[kind]++;
             else if (res.status === 503) this.stage.busy++;
-            else if (!res.ok) this.stage.errors.push(`${kind} HTTP ${res.status} ${data.error || ''}`);
+            else if (!res.ok) this.stage.error(`${kind} HTTP ${res.status} ${data.error || ''}`);
             else if (kind === 'update') this.stage.postLatency.add(now() - t0);
             return res.ok ? data : null;
         } catch (err) {
             this.stage.requests++;
-            this.stage.errors.push(`${kind} ${err.cause?.code || err.message}`);
+            this.stage.error(`${kind} ${err.cause?.code || err.message}`);
             return null;
         }
     }
 
-    /** SSE via a streaming fetch (Node has no EventSource). */
+    /**
+     * SSE via a streaming fetch (Node has no EventSource). If the connection ends while the stage runs
+     * (a server restart), it reconnects like the browser: catch-up, then recovery after 0–5 s.
+     */
     async listen() {
         this.abort = new AbortController();
         const res = await fetch(`${BASE}/events/pad/${this.padId}`, {
@@ -123,6 +135,7 @@ class Person {
             signal: this.abort.signal,
         });
         if (!res.ok) throw new Error(`subscribe failed: HTTP ${res.status}`);
+        this.connected = true;
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -145,8 +158,10 @@ class Person {
                     }
                 }
             } catch {
-                // aborted at the end of the stage
+                // aborted at the end of the stage, or the server went away
             }
+            this.connected = false;
+            if (this.running) this.reconnect();
         })();
     }
 
@@ -226,6 +241,39 @@ class Person {
         }
     }
 
+    async reconnect() {
+        this.stage.disconnects++;
+        while (this.running) {
+            try {
+                await this.listen();
+                break;
+            } catch {
+                await sleep(500);
+            }
+        }
+        if (!this.running) return;
+        await this.catchUp().catch(() => {});
+        await sleep(Math.random() * RESTORE_SPREAD);
+        await this.recover().catch((err) => this.stage.error(`recover ${err.message}`));
+        this.stage.reconnected.push(now());
+    }
+
+    /** What the browser does after a reconnect (restoreServerState()): send what the server lacks. */
+    async recover() {
+        const res = await fetch(`${BASE}/api/pads/${this.padId}`, { headers: this.headers() });
+        if (!res.ok) throw new Error(`load HTTP ${res.status}`);
+        const data = await res.json();
+        const server = new Y.Doc();
+        if (data.checkpoint) Y.applyUpdate(server, unb64(data.checkpoint.state));
+        for (const u of data.updates) Y.applyUpdate(server, unb64(u.data));
+        const missing = missingOnServer(this.doc, server);
+        if (missing) {
+            this.stage.recoveries++;
+            this.pending.push({ update: missing, at: now() });
+            await this.flush();
+        }
+    }
+
     /** A full load, like the browser's catch-up (on reconnect and every 60 s); Yjs skips what it has. */
     async catchUp() {
         const res = await fetch(`${BASE}/api/pads/${this.padId}`, { headers: this.headers() });
@@ -273,12 +321,10 @@ class Person {
             if (save.status === 409)
                 this.stage.checkpointConflicts++; // someone saved a newer one: fine
             else if (!save.ok)
-                this.stage.errors.push(
-                    `checkpoint HTTP ${save.status} ${(await save.json().catch(() => ({}))).error || ''}`,
-                );
+                this.stage.error(`checkpoint HTTP ${save.status} ${(await save.json().catch(() => ({}))).error || ''}`);
             else this.stage.checkpointLatency.add(now() - t0);
         } catch (err) {
-            this.stage.errors.push(`checkpoint ${err.cause?.code || err.message}`);
+            this.stage.error(`checkpoint ${err.cause?.code || err.message}`);
         }
     }
 
@@ -300,6 +346,15 @@ async function runStage({ people, pads }, auth, createdPads) {
         checkpointConflicts: 0,
         sent: new Map(),
         received: [],
+        restartErrors: [],
+        restarting: false,
+        disconnects: 0,
+        reconnected: [],
+        recoveries: 0,
+        /** errors while a restart is in progress are expected and counted apart */
+        error(message) {
+            (this.restarting ? this.restartErrors : this.errors).push(message);
+        },
     };
     const padIds = [];
     for (let i = 0; i < pads; i++) {
@@ -319,10 +374,31 @@ async function runStage({ people, pads }, auth, createdPads) {
     const from = Date.now() / 1000;
     const typing = crowd.map((p) => p.type());
 
-    // abort early if things go bad
+    // the restart: run the command; it is over once everyone has reconnected (or after 120 s)
+    let restart = null;
+    if (RESTART_AT && RESTART_CMD) {
+        restart = (async () => {
+            await sleep(RESTART_AT * 1000);
+            stage.restarting = true;
+            const at = now();
+            const before = stage.reconnected.length;
+            const output = await new Promise((resolve) =>
+                exec(RESTART_CMD, (err, out, errOut) => resolve(err ? `failed: ${errOut || err.message}` : 'ok')),
+            );
+            const commandSeconds = (now() - at) / 1000;
+            while (stage.reconnected.length - before < people && now() - at < 120_000) await sleep(200);
+            const back = stage.reconnected.length - before;
+            await sleep(2000);
+            stage.restarting = false;
+            return { output, commandSeconds, back, everyoneBackSeconds: (Math.max(...stage.reconnected) - at) / 1000 };
+        })();
+    }
+
+    // abort early if things go bad (not around a restart: errors are expected there)
     let aborted = null;
     while (now() - started < STAGE_SECONDS * 1000) {
         await sleep(5000);
+        if (restart) continue;
         const errorRate = stage.errors.length / Math.max(1, stage.requests);
         if (stage.requests > 50 && errorRate > ABORT_ERROR_RATE)
             aborted = `error rate ${(errorRate * 100).toFixed(1)} %`;
@@ -330,6 +406,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         if (delivery.values.length > 50 && delivery.pct(95) > ABORT_P95_DELIVERY_MS) aborted = 'p95 delivery above 5 s';
         if (aborted) break;
     }
+    const restarted = restart && (await restart);
     crowd.forEach((p) => (p.running = false));
     const to = Date.now() / 1000;
     await Promise.all(typing);
@@ -363,6 +440,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         diverged,
         divergedAfterCatchUp,
         freshDiffers,
+        restarted,
         aborted,
         chars: crowd[0].text.length,
         from,
@@ -413,6 +491,14 @@ async function main() {
                 diverged: r.diverged,
                 'diverged after catch-up': r.divergedAfterCatchUp,
                 'fresh load differs': r.freshDiffers,
+                ...(r.restarted && {
+                    restart: r.restarted.output,
+                    'restart cmd s': Math.round(r.restarted.commandSeconds * 10) / 10,
+                    'back after s': Math.round(r.restarted.everyoneBackSeconds * 10) / 10,
+                    'back / people': `${r.restarted.back} / ${r.people}`,
+                    'restart errors': r.stage.restartErrors.length,
+                    recoveries: r.stage.recoveries,
+                }),
                 ...(CHECKPOINT_MS && {
                     versions: r.stage.checkpointLatency.values.length,
                     'version p50': ms(r.stage.checkpointLatency.pct(50)),
