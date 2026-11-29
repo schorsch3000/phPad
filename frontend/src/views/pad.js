@@ -2,10 +2,11 @@
 
 import { api, loadMe } from '../api.js';
 import { h, icon, menuButton, timeAgo, toast } from '../dom.js';
-import { createEditor, insertAtCursor } from '../editor.js';
+import { applyEdits, createEditor, insertAtCursor } from '../editor.js';
 import { getColor, getName, getView, rememberPad, setPresenterToken, setView } from '../local.js';
 import { navigate } from '../router.js';
 import { findBox } from '../checkboxes.js';
+import { formatMarkdown, textEdits } from '../format.js';
 import { renderInto } from '../markdown.js';
 import { coupleScrolling } from '../scrollsync.js';
 import { PadSync } from '../sync.js';
@@ -134,6 +135,17 @@ export function padView(root, me, padId) {
                         },
                         icon('image'),
                     ),
+                canWrite &&
+                    h(
+                        'button',
+                        {
+                            class: 'icon-btn',
+                            'aria-label': 'Format the Markdown',
+                            title: 'Format the Markdown (Shift+Alt+F)',
+                            onclick: formatPad,
+                        },
+                        icon('format'),
+                    ),
                 h(
                     'button',
                     { class: 'icon-btn', 'aria-label': 'History', title: 'History', onclick: toggleHistory },
@@ -178,6 +190,24 @@ export function padView(root, me, padId) {
                 sync.text.delete(pos, 1);
                 sync.text.insert(pos, checked ? 'x' : ' ');
             });
+        }
+        /** Tidies the Markdown with Prettier, applied as small edits (see format.js); Ctrl+Z undoes it. */
+        async function formatPad() {
+            try {
+                // Prettier works on a copy: if someone types meanwhile, format the new text again
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    const text = sync.text.toString();
+                    const formatted = await formatMarkdown(text);
+                    if (sync.text.toString() !== text) continue;
+                    const edits = textEdits(text, formatted);
+                    if (edits.length === 0) return toast('Already formatted');
+                    applyEdits(editor, sync, edits);
+                    return;
+                }
+                toast('The pad keeps changing, try again in a moment');
+            } catch (err) {
+                toast(`Could not format: ${err.message}`);
+            }
         }
         let previewTimer = null;
         function renderPreview() {
@@ -293,6 +323,7 @@ export function padView(root, me, padId) {
                 editor = createEditor(editorPane, sync, {
                     readOnly: !canWrite,
                     onPaste: canUpload ? upload : explainNoUpload,
+                    onFormat: canWrite ? formatPad : undefined,
                 });
                 scrolling = coupleScrolling(editor, previewPane, () => main.dataset.view === 'split');
                 timers.push(() => scrolling.dispose());

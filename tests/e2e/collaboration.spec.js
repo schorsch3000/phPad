@@ -636,3 +636,31 @@ test('while someone else types, a spinner runs in front of the tab title', async
     // a few seconds after the last edit it stops
     await expect(bob.page).toHaveTitle('Plans · phPad', { timeout: 10_000 });
 });
+
+test('"Format" tidies the Markdown for everyone, keeps phPad syntax, and Ctrl+Z undoes it', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    const messy = '# Notes\n* one\n* two\n\n|a|b|\n|-|-|\n|long cell|2|\n\n:::info\nBox\n:::\n\n==mark== [TOC]\n';
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), messy);
+    await bob.page.goto(path);
+    await expect(bob.page.locator('.cm-content')).toContainText('|long cell|2|');
+
+    await alice.page.getByRole('button', { name: 'Format the Markdown' }).click();
+    const formatted =
+        '# Notes\n\n- one\n- two\n\n| a         | b   |\n| --------- | --- |\n| long cell | 2   |\n\n:::info\nBox\n:::\n\n==mark== [TOC]\n';
+    await expect.poll(() => alice.page.evaluate(() => window.phpadSync.text.toString())).toBe(formatted);
+    await expect.poll(() => bob.page.evaluate(() => window.phpadSync.text.toString())).toBe(formatted);
+
+    await alice.page.locator('.cm-content').click();
+    await alice.page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => alice.page.evaluate(() => window.phpadSync.text.toString())).toBe(messy);
+
+    // the keyboard shortcut does the same; formatting twice changes nothing
+    await alice.page.keyboard.press('Shift+Alt+F');
+    await expect.poll(() => alice.page.evaluate(() => window.phpadSync.text.toString())).toBe(formatted);
+    await alice.page.getByRole('button', { name: 'Format the Markdown' }).click();
+    await expect(alice.page.getByText('Already formatted')).toBeVisible();
+});

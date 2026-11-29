@@ -79,9 +79,9 @@ function codeLanguage(info) {
 /**
  * @param {HTMLElement} parent
  * @param {import('./sync.js').PadSync} sync
- * @param {{readOnly: boolean, onPaste?: (files: File[]) => void}} options
+ * @param {{readOnly: boolean, onPaste?: (files: File[]) => void, onFormat?: () => void}} options
  */
-export function createEditor(parent, sync, { readOnly, onPaste }) {
+export function createEditor(parent, sync, { readOnly, onPaste, onFormat }) {
     const undoManager = new Y.UndoManager(sync.text);
     const view = new EditorView({
         parent,
@@ -100,7 +100,14 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 rectangularSelection(),
                 highlightActiveLine(),
                 highlightSelectionMatches(),
-                keymap.of([...yUndoManagerKeymap, ...defaultKeymap, ...searchKeymap, indentWithTab]),
+                keymap.of([
+                    // the shortcut of VS Code and others
+                    { key: 'Shift-Alt-f', run: () => (onFormat ? (onFormat(), true) : false) },
+                    ...yUndoManagerKeymap,
+                    ...defaultKeymap,
+                    ...searchKeymap,
+                    indentWithTab,
+                ]),
                 markdown({ base: markdownLanguage, codeLanguages: codeLanguage }), // GitHub flavour: tables, ~~strike~~, task lists
                 EditorView.lineWrapping,
                 yCollab(sync.text, sync.awareness, { undoManager }),
@@ -131,7 +138,27 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
         view.focus();
         selectAll(view);
     });
+    undoManagers.set(view, undoManager);
     return view;
+}
+
+const undoManagers = new WeakMap();
+
+/**
+ * Applies {from, remove, insert} edits (ascending, positions in the current text) as one change that
+ * Ctrl+Z undoes on its own: Yjs merges changes less than half a second apart into one undo step, which
+ * would also undo what was typed just before.
+ */
+export function applyEdits(view, sync, edits) {
+    const undoManager = undoManagers.get(view);
+    undoManager?.stopCapturing();
+    sync.doc.transact(() => {
+        for (const e of [...edits].reverse()) {
+            sync.text.delete(e.from, e.remove);
+            sync.text.insert(e.from, e.insert);
+        }
+    });
+    undoManager?.stopCapturing();
 }
 
 /**

@@ -156,6 +156,10 @@ Some HTML works, like <kbd>Ctrl</kbd> + <kbd>C</kbd> or <details><summary>a coll
 
 Scripts and other dangerous HTML are removed.
 
+## Tidying up
+
+The format button in the toolbar (or <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F</kbd>) tidies the Markdown: tables aligned, bullets and emphasis made uniform, blank lines around headings. <kbd>Ctrl</kbd> + <kbd>Z</kbd> undoes it.
+
 ## Presentations
 
 "Present" in a pad's toolbar shows the pad as slides, split at lines with only `---`. Everyone with the viewer link follows along.
