@@ -33,6 +33,7 @@ final readonly class Config
         'history' => ['keep_all_days', 'daily_days', 'weekly_days'],
         'rate_limits' => true,
         'code_theme' => true,
+        'send_delay_ms' => true,
     ];
 
     /**
@@ -51,10 +52,16 @@ final readonly class Config
         public int $weeklyDays,
         public bool $rateLimits,
         public string $codeTheme,
+        public int $sendDelayMs,
         public array $warnings,
     ) {}
 
     public const string FILE = 'config.php';
+
+    /**
+     * Default of send_delay_ms.
+     */
+    public const int SEND_DELAY_MS = 100;
 
     /**
      * the format before config.php; still read, with a warning to convert it
@@ -192,6 +199,7 @@ final readonly class Config
             $this->weeklyDays,
             $this->rateLimits,
             $this->codeTheme,
+            $this->sendDelayMs,
             [...$warnings, ...$this->warnings],
         );
     }
@@ -218,6 +226,7 @@ final readonly class Config
             'uploads' => ['mode' => $this->uploadMode, 'ttl_days' => $this->uploadTtlDays, 'max_bytes' => $this->uploadMaxBytes],
             'history' => ['keep_all_days' => $this->keepAllDays, 'daily_days' => $this->dailyDays, 'weekly_days' => $this->weeklyDays],
             'code_theme' => $this->codeTheme,
+            'send_delay_ms' => $this->sendDelayMs,
             'rate_limits' => $this->rateLimits,
         ];
     }
@@ -289,6 +298,12 @@ final readonly class Config
                 // $themes
                 'code_theme' => {$e($v['code_theme'])},
 
+                // How long a browser collects keystrokes before it sends them (milliseconds, 0 to 2000). Others
+                // see each keystroke about this much later, still in its typing rhythm. Longer means fewer
+                // requests: on a Raspberry Pi 3 with 60 people typing, 100 ms cost 2.2 CPU cores, 250 ms 1.0
+                // and 500 ms 0.7.
+                'send_delay_ms' => {$e($v['send_delay_ms'])},
+
                 // Per-IP limits on logins, new pads, uploads, cursor updates and anonymous edits.
                 // Leave this on; it exists so the automated tests (all from one address) can switch it off.
                 'rate_limits' => {$e($v['rate_limits'])},
@@ -348,6 +363,11 @@ final readonly class Config
             throw new \RuntimeException('config: "code_theme" must be one of ' . implode(', ', self::CODE_THEMES));
         }
 
+        $sendDelayMs = $data['send_delay_ms'] ?? self::SEND_DELAY_MS;
+        if (!is_int($sendDelayMs) || $sendDelayMs < 0 || $sendDelayMs > 2000) {
+            throw new \RuntimeException('config: "send_delay_ms" must be a whole number of milliseconds from 0 to 2000');
+        }
+
         $rateLimits = $data['rate_limits'] ?? true;
         if (!is_bool($rateLimits)) {
             throw new \RuntimeException('config: "rate_limits" must be true or false');
@@ -365,6 +385,7 @@ final readonly class Config
             self::positiveInt($history, 'weekly_days', 365, 'history'),
             $rateLimits,
             $codeTheme,
+            $sendDelayMs,
             self::unknownKeys($data),
         );
     }

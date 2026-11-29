@@ -1,13 +1,13 @@
 # Benchmark: phPad, HedgeDoc and Docmost on a Raspberry Pi 3
 
-Measured on 2026-11-29. All three were installed with Docker Compose on the same Raspberry Pi, run one at a time, and measured with no load and three load levels. phPad is version c8a59dd (the real Docker image built on the Pi; updates stored in batches); the benchmark found several problems in earlier versions, which were fixed along the way (see "How phPad got there"). Memory and SD card writes are counted per container (cgroups), so the rest of the Pi and Docker's logs are not in them.
+Measured on 2026-11-29. All three were installed with Docker Compose on the same Raspberry Pi, run one at a time, and measured with no load and three load levels. phPad is version 2b7fa8b (the real Docker image built on the Pi) with its default batch window of 100 ms; the benchmark found several problems in earlier versions, which were fixed along the way (see "How phPad got there"). Memory and SD card writes are counted per container (cgroups), so the rest of the Pi and Docker's logs are not in them.
 
 ## Summary
 
-- **Memory:** phPad needs 44–68 MB, HedgeDoc 263–408 MB, Docmost 416–463 MB (app plus database, page cache included); without page cache 21–35 MB, 125–245 MB and 245–315 MB.
-- **Latency:** at low and mid load all three deliver a keystroke to the others in under 30 ms at p99 (Docmost: 64 ms at mid load); HedgeDoc and Docmost are faster in the median (3–4 ms against 7 ms). With 60 people typing, median delivery is 18 ms for phPad, 202 ms for HedgeDoc and 10 ms for Docmost, and p99 94, 481 and 216 ms.
-- **CPU:** phPad costs the most per keystroke: at high load 3.11 of the Pi's 4 cores, against 1.20 (HedgeDoc, whose single Node process is at its limit) and 0.95 (Docmost). Each edit is an HTTP request through PHP-FPM, where the others handle a message on an open WebSocket.
-- **SD card writes:** 5–44 KB/s for phPad, 15–63 KB/s for HedgeDoc, under 20 KB/s for Docmost. phPad stores each pad's edits every 2 s as one row; HedgeDoc saves each changed note once a second, Docmost each pad's state 10 s after the last change.
+- **Memory:** phPad needs 23–42 MB, HedgeDoc 263–408 MB, Docmost 416–463 MB (app plus database, page cache included); without page cache 19–31 MB, 125–245 MB and 245–315 MB.
+- **Latency:** at low and mid load all three deliver a keystroke to the others in under 30 ms at p99 (Docmost: 64 ms at mid load); phPad's browser collects keystrokes for 100 ms before it sends them, which comes on top (see [Batch window](#batch-window)). With 60 people typing, median delivery is 8 ms for phPad, 202 ms for HedgeDoc and 10 ms for Docmost, and p99 43, 481 and 216 ms.
+- **CPU:** phPad costs the most per keystroke: at high load 2.19 of the Pi's 4 cores, against 1.20 (HedgeDoc, whose single Node process is at its limit) and 0.95 (Docmost). Each edit batch is an HTTP request through PHP-FPM, where the others handle a message on an open WebSocket. With a batch window of 250 ms (`send_delay_ms`) phPad needs 1.04 cores, with 500 ms 0.67.
+- **SD card writes:** 6–45 KB/s for phPad, 15–63 KB/s for HedgeDoc, under 20 KB/s for Docmost. phPad stores each pad's edits every 2 s as one row; HedgeDoc saves each changed note once a second, Docmost each pad's state 10 s after the last change.
 - **Errors:** none in any app at any level, and every document converged.
 
 ## Setup
@@ -20,7 +20,7 @@ Measured on 2026-11-29. All three were installed with Docker Compose on the same
 
 | App      | Version | Containers                                          | Storage                                                |
 | -------- | ------- | --------------------------------------------------- | ------------------------------------------------------ |
-| phPad    | c8a59dd | 1: nginx with nchan, PHP-FPM 8.4 (16 workers), APCu | SQLite                                                 |
+| phPad    | 2b7fa8b | 1: nginx with nchan, PHP-FPM 8.4 (16 workers), APCu | SQLite                                                 |
 | HedgeDoc | 1.12.0  | 2: HedgeDoc (Node), PostgreSQL 16                   | PostgreSQL, as in its documented Compose setup         |
 | Docmost  | 0.98.0  | 3: Docmost (Node), PostgreSQL 16, Redis 7           | PostgreSQL + Redis, as in its documented Compose setup |
 
@@ -38,7 +38,7 @@ Per app: start it, wait until it answers, let it settle for 60 s, then 120 s eac
 
 **Measured on the Pi, once per second, per container from its cgroup:** CPU (`cpu.stat`), memory (`memory.current`, which includes the page cache the app causes; "without page cache" is `anon` + `kernel` from `memory.stat`), and SD card writes (`io.stat`, including the page cache written back for the container). Raspberry Pi OS boots with `cgroup_disable=memory`; `cgroup_enable=memory cgroup_memory=1` in `/boot/firmware/cmdline.txt` turns the memory controller back on, which is also what attributes written-back pages to the container. Docker's own logs are written by `dockerd` and not counted.
 
-**Measured by the load generator:** write latency (phPad: POST until the response; HedgeDoc: operation until the ack; Docmost: update until the server's sync acknowledgement) and delivery latency (an edit sent until another person applied it, one value per receiver). Messages/s counts all requests or WebSocket messages, cursors included; writes/s the edits among them (phPad: update POSTs, each carrying the keystrokes typed while the previous one was in flight; HedgeDoc: operations, composed while one waits for its ack; Docmost: one update per keystroke).
+**Measured by the load generator:** write latency (phPad: POST until the response; HedgeDoc: operation until the ack; Docmost: update until the server's sync acknowledgement) and delivery latency (an edit sent until another person applied it, one value per receiver; for phPad also from the batch's first keystroke, see [Batch window](#batch-window)). Messages/s counts all requests or WebSocket messages, cursors included; writes/s the edits among them (phPad: update POSTs, each carrying the keystrokes typed while the previous one was in flight; HedgeDoc: operations, composed while one waits for its ack; Docmost: one update per keystroke).
 
 ## Results
 
@@ -46,7 +46,7 @@ Per app: start it, wait until it answers, let it settle for 60 s, then 120 s eac
 
 |          | Pi CPU avg / p95 | App CPU (cores) | App memory avg / max | Without page cache | SD writes |
 | -------- | ---------------- | --------------- | -------------------- | ------------------ | --------- |
-| phPad    | 2 % / 6 %        | 0.00            | 44 / 46 MB           | 21 MB              | 0 KB/s    |
+| phPad    | 2 % / 6 %        | 0.00            | 23 / 23 MB           | 19 MB              | 0 KB/s    |
 | HedgeDoc | 4 % / 22 %       | 0.09            | 263 / 316 MB         | 125 MB             | 1 KB/s    |
 | Docmost  | 3 % / 10 %       | 0.05            | 416 / 417 MB         | 245 MB             | 0 KB/s    |
 
@@ -54,7 +54,7 @@ Per app: start it, wait until it answers, let it settle for 60 s, then 120 s eac
 
 |          | Pi CPU avg / p95 | App CPU (cores) | App memory avg / max | Without page cache | SD writes | Messages/s | Writes/s | Write p50 / p95 / p99 | Delivery p50 / p95 / p99 | Errors |
 | -------- | ---------------- | --------------- | -------------------- | ------------------ | --------- | ---------- | -------- | --------------------- | ------------------------ | ------ |
-| phPad    | 7 % / 11 %       | 0.20            | 47 / 48 MB           | 23 MB              | 5 KB/s    | 21         | 20       | 10 / 13 / 16 ms       | 7 / 10 / 13 ms           | 0      |
+| phPad    | 6 % / 12 %       | 0.15            | 25 / 26 MB           | 21 MB              | 6 KB/s    | 21         | 20       | 9 / 11 / 14 ms        | 6 / 8 / 10 ms            | 0      |
 | HedgeDoc | 9 % / 26 %       | 0.25            | 272 / 317 MB         | 133 MB             | 15 KB/s   | 47         | 23       | 3 / 5 / 9 ms          | 4 / 7 / 10 ms            | 0      |
 | Docmost  | 6 % / 13 %       | 0.16            | 430 / 436 MB         | 256 MB             | 6 KB/s    | 24         | 23       | 3 / 6 / 9 ms          | 4 / 8 / 12 ms            | 0      |
 
@@ -62,7 +62,7 @@ Per app: start it, wait until it answers, let it settle for 60 s, then 120 s eac
 
 |          | Pi CPU avg / p95 | App CPU (cores) | App memory avg / max | Without page cache | SD writes | Messages/s | Writes/s | Write p50 / p95 / p99 | Delivery p50 / p95 / p99 | Errors |
 | -------- | ---------------- | --------------- | -------------------- | ------------------ | --------- | ---------- | -------- | --------------------- | ------------------------ | ------ |
-| phPad    | 22 % / 28 %      | 0.74            | 58 / 59 MB           | 34 MB              | 20 KB/s   | 84         | 80       | 9 / 15 / 19 ms        | 7 / 11 / 15 ms           | 0      |
+| phPad    | 17 % / 24 %      | 0.56            | 35 / 36 MB           | 31 MB              | 21 KB/s   | 84         | 80       | 8 / 12 / 15 ms        | 5 / 9 / 11 ms            | 0      |
 | HedgeDoc | 17 % / 44 %      | 0.55            | 319 / 361 MB         | 182 MB             | 35 KB/s   | 192        | 94       | 2 / 13 / 27 ms        | 3 / 14 / 28 ms           | 0      |
 | Docmost  | 13 % / 22 %      | 0.41            | 448 / 462 MB         | 293 MB             | 2 KB/s    | 95         | 91       | 3 / 7 / 49 ms         | 4 / 9 / 64 ms            | 0      |
 
@@ -70,7 +70,7 @@ Per app: start it, wait until it answers, let it settle for 60 s, then 120 s eac
 
 |          | Pi CPU avg / p95 | App CPU (cores) | App memory avg / max | Without page cache | SD writes | Messages/s | Writes/s | Write p50 / p95 / p99 | Delivery p50 / p95 / p99 | Errors |
 | -------- | ---------------- | --------------- | -------------------- | ------------------ | --------- | ---------- | -------- | --------------------- | ------------------------ | ------ |
-| phPad    | 84 % / 95 %      | 3.11            | 60 / 68 MB           | 35 MB              | 44 KB/s   | 241        | 231      | 26 / 73 / 110 ms      | 18 / 57 / 94 ms          | 0      |
+| phPad    | 61 % / 73 %      | 2.19            | 34 / 42 MB           | 28 MB              | 45 KB/s   | 247        | 237      | 12 / 31 / 53 ms       | 8 / 24 / 43 ms           | 0      |
 | HedgeDoc | 38 % / 56 %      | 1.20            | 368 / 408 MB         | 245 MB             | 63 KB/s   | 459        | 170      | 201 / 355 / 479 ms    | 202 / 356 / 481 ms       | 0      |
 | Docmost  | 30 % / 39 %      | 0.95            | 450 / 463 MB         | 315 MB             | 18 KB/s   | 287        | 276      | 7 / 55 / 252 ms       | 10 / 70 / 216 ms         | 0      |
 
@@ -85,12 +85,13 @@ The first run (the released image 457bab9) showed problems in phPad. Each fix wa
 | + config cache in APCu (4b822df)                                       | 9 / 33 ms, 0                    | 211, 143 / 287 ms, 0                         |
 | + publish over a Unix socket, no access log for live traffic (999c80e) | 8 / 27 ms, 0                    | 240, 113 / 285 ms, 0                         |
 
-| Variant (realistic load model)                         | low: SD writes | mid: SD writes | high: edits/s, delivery p50 / p95 / p99, SD writes |
-| ------------------------------------------------------ | -------------- | -------------- | -------------------------------------------------- |
-| 999c80e                                                | 298 KB/s       | 1221 KB/s      | 174, 62 / 278 / 795 ms, 3836 KB/s                  |
-| + checkpoint after the response, 1 KB pages (c6119ae)  | 91 KB/s        | 367 KB/s       | 199, 47 / 146 / 293 ms, 2073 KB/s                  |
-| + write buffer in APCu (33840f0)                       | 17 KB/s        | 71 KB/s        | 229, 19 / 58 / 88 ms, 158 KB/s                     |
-| + one row per pad per flush, integer pad key (c8a59dd) | 10 KB/s        | 30 KB/s        | 231, 18 / 57 / 94 ms, 58 KB/s                      |
+| Variant (realistic load model)                            | low: SD writes | mid: SD writes | high: edits/s, delivery p50 / p95 / p99, SD writes |
+| --------------------------------------------------------- | -------------- | -------------- | -------------------------------------------------- |
+| 999c80e                                                   | 298 KB/s       | 1221 KB/s      | 174, 62 / 278 / 795 ms, 3836 KB/s                  |
+| + checkpoint after the response, 1 KB pages (c6119ae)     | 91 KB/s        | 367 KB/s       | 199, 47 / 146 / 293 ms, 2073 KB/s                  |
+| + write buffer in APCu (33840f0)                          | 17 KB/s        | 71 KB/s        | 229, 19 / 58 / 88 ms, 158 KB/s                     |
+| + one row per pad per flush, integer pad key (c8a59dd)    | 10 KB/s        | 30 KB/s        | 231, 18 / 57 / 94 ms, 58 KB/s                      |
+| + kept nchan connection, preload, fewer queries (7d2892f) | 14 KB/s        | 30 KB/s        | 237, 8 / 24 / 43 ms, 59 KB/s                       |
 
 What each fix was about:
 
@@ -100,6 +101,19 @@ What each fix was about:
 4. **SQLite's automatic checkpoint ran inside a request, and pages were 4 KB.** Checkpointing after the response and 1 KB pages more than halved the p99 and the SD card writes.
 5. **One commit per edit.** The write buffer keeps edits in APCu and writes them together every 2 s: p99 293 → 88 ms, SD card writes 2.1 MB/s → 158 KB/s.
 6. **One row per edit.** Even in one commit, every update was its own row, with the 22-character pad id in the row and again in the index: about 680 bytes written per edit of perhaps 50 bytes. Storing each pad's updates of a flush as one row, with the pad referred to by an integer, cut the app's SD card writes by 60–70 % at every load (high load: 149 → 44 KB/s per container), with the same CPU and latency.
+7. **Most of PHP's time per request was setup.** Measured per process at high load, PHP-FPM took 1.8 cores and nginx with nchan 1.3. Profiled per step, an update POST cost 6.1 ms CPU inside PHP: the publish to nchan 1.6 ms (curl with a new connection each time), the cookie check and object setup 0.8 ms, opening SQLite 0.6 ms (six `PRAGMA`s per request), the pad check 0.6 ms (a query), loading the code 0.4 ms. Now each PHP-FPM worker keeps its connection to nginx open and speaks HTTP itself, a kept SQLite connection skips the `PRAGMA`s, APCu remembers existing pads, and the Docker image preloads all classes: at high load 3.11 → 2.19 cores, delivery p99 94 → 43 ms.
+
+## Batch window
+
+The browser collects keystrokes for `send_delay_ms` (default 100 ms) and sends them as one request. Others see each keystroke that much later (the editor replays a batch with its typing rhythm), but a longer window means fewer requests, and phPad's CPU is per request. phPad 2b7fa8b, same load model, the load generator batching like the browser; "Keystroke" is the time from a batch's first keystroke until another person has it:
+
+| Window           | Cores low / mid / high | Requests/s at high load | Keystroke p50 / p95 / p99 at high load | Delivery p99 at high load |
+| ---------------- | ---------------------- | ----------------------- | -------------------------------------- | ------------------------- |
+| 100 ms (default) | 0.15 / 0.56 / 2.19     | 247                     | 141 / 207 / 253 ms                     | 43 ms                     |
+| 250 ms           | 0.09 / 0.33 / 1.04     | 131                     | 289 / 381 / 402 ms                     | 18 ms                     |
+| 500 ms           | 0.06 / 0.21 / 0.67     | 84                      | 534 / 627 / 649 ms                     | 14 ms                     |
+
+With 250 ms phPad needs less CPU than HedgeDoc (1.20 cores) at high load, and a keystroke shows up for others in about 0.3 s. SD card writes and memory hardly change (the write buffer batches either way).
 
 ## Write buffer interval
 

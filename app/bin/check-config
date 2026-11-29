@@ -21,6 +21,7 @@ printf("access:       %s\n", $config->access);
 printf("passwords:    %d user, %d admin\n", count($config->passwords['user']), count($config->passwords['admin']));
 printf("uploads:      %s (max %d bytes%s)\n", $config->uploadMode, $config->uploadMaxBytes, $config->uploadMode === 'expire' ? ", kept {$config->uploadTtlDays} days" : '');
 printf("code_theme:   %s\n", $config->codeTheme);
+printf("send_delay:   %d ms\n", $config->sendDelayMs);
 printf("rate_limits:  %s\n", $config->rateLimits ? 'on' : 'off');
 foreach ($config->warnings as $warning) {
     fwrite(STDERR, "WARNING: $warning\n");

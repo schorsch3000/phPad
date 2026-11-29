@@ -35,4 +35,10 @@ foreach (['PHPAD_ACCESS' => ['access'], 'PHPAD_UPLOADS' => ['uploads', 'mode'], 
     }
 }
 
+// a number in config.php, so not a string here
+$delay = getenv('PHPAD_SEND_DELAY_MS');
+if ($delay !== false && $delay !== '') {
+    $overrides['send_delay_ms'] = ctype_digit($delay) ? (int) $delay : $delay;  // anything else fails the config check
+}
+
 file_put_contents($file, ($overrides === [] ? '{}' : json_encode($overrides, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) . "\n");

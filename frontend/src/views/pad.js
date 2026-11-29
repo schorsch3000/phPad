@@ -44,7 +44,7 @@ export function padView(root, me, padId) {
     function build() {
         const canWrite = me.can_write;
         const canUpload = canWrite && me.uploads !== 'off';
-        sync = new PadSync(padId, { canWrite });
+        sync = new PadSync(padId, { canWrite, sendDelay: me.send_delay_ms });
         sync.awareness.setLocalStateField('user', { name: getName(), ...getColor() });
 
         const titleEl = h('span', { class: 'pad-title' }, 'Untitled');

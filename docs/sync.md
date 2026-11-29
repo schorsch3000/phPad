@@ -4,7 +4,7 @@ The server never interprets the document. Merging happens in the browser with a 
 
 ## Sending
 
-- The browser (`frontend/src/sync.js`, `PadSync`) batches edits every ~100 ms and sends them as one POST. The POST carries the burst as separate keystroke updates with their timing (`{steps: [{t, u}]}`, `t` in ms from the first keystroke). The server stores the steps as updates (each with its own sequence number) and publishes them; other tabs replay them with the original rhythm, so remote text appears as typed instead of in jumps (cosmetic only: up to ~0.1 s later than an instant apply).
+- The browser (`frontend/src/sync.js`, `PadSync`) batches edits for `send_delay_ms` (from `/api/me`, default 100 ms) and sends them as one POST. The POST carries the burst as separate keystroke updates with their timing (`{steps: [{t, u}]}`, `t` in ms from the first keystroke). The server stores the steps as updates (each with its own sequence number) and publishes them; other tabs replay them with the original rhythm, so remote text appears as typed instead of in jumps (cosmetic only: no later than the batch would arrive anyway).
     - Bursts with more than 100 keystrokes or spanning more than 3 s (big edits, everything typed while offline, retries piled up) are sent merged as a single step and appear at once.
     - If replays fall more than 0.5 s behind, the receiver applies at once instead of letting the delay grow.
 - Unsent edits stay in the browser: a failed POST is retried (soon on 503, with backoff otherwise). On 401/403 the edits cannot be saved any more, so they no longer hold back a reload.

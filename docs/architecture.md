@@ -68,7 +68,7 @@ Auth:
 
 - `POST /api/login {password}` — sets the cookie and returns the role.
 - `POST /api/logout`
-- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token and the upload mode. Also the health check.
+- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token, the upload mode, the default code colors and `send_delay_ms`. Also the health check.
 
 Any request with the header `X-Phpad-Flush` first writes back the write buffer (see [Storage](storage.md#write-buffer)).
 

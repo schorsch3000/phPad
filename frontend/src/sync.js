@@ -10,7 +10,7 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import { api, clientId, fromBase64, toBase64 } from './api.js';
 
 const REMOTE = 'remote';
-const SEND_DELAY = 100; // ms to collect keystrokes into one POST
+const SEND_DELAY = 100; // ms to collect keystrokes into one POST, unless the server says otherwise (send_delay_ms)
 // Cursor updates are throttled, not debounced: while someone types they go out steadily, at most
 // every 250 ms, and always with the latest position (so a pause never leaves a stale cursor).
 const AWARENESS_INTERVAL = 250;
@@ -31,10 +31,11 @@ export class PadSync extends EventTarget {
      * @param {string} padId
      * @param {{canWrite: boolean}} options
      */
-    constructor(padId, { canWrite }) {
+    constructor(padId, { canWrite, sendDelay = SEND_DELAY }) {
         super();
         this.padId = padId;
         this.canWrite = canWrite;
+        this.sendDelay = sendDelay;
         this.doc = new Y.Doc();
         this.text = this.doc.getText('md');
         this.awareness = new awarenessProtocol.Awareness(this.doc);
@@ -276,7 +277,7 @@ export class PadSync extends EventTarget {
         this.sendTimer = setTimeout(() => {
             this.sendTimer = null;
             this.flush();
-        }, SEND_DELAY);
+        }, this.sendDelay);
     }
 
     async flush() {

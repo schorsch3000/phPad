@@ -258,6 +258,7 @@ final readonly class App
             'csrf' => $this->auth->csrfToken($this->cookie, $this->now),
             'uploads' => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
             'code_theme' => $this->config->codeTheme,
+            'send_delay_ms' => $this->config->sendDelayMs,
         ]);
     }
 

@@ -29,6 +29,20 @@ final class ConfigTest extends TestCase
         $this->config(['code_theme' => 'rainbow']);
     }
 
+    public function testSendDelayDefaultsTo100MsAndIsChecked(): void
+    {
+        self::assertSame(100, $this->config([])->sendDelayMs);
+        self::assertSame(0, $this->config(['send_delay_ms' => 0])->sendDelayMs);
+        foreach ([-1, 2001, '250', 2.5] as $bad) {
+            try {
+                $this->config(['send_delay_ms' => $bad]);
+                self::fail('accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('send_delay_ms', $e->getMessage());
+            }
+        }
+    }
+
     public function testUnknownKeysAreReportedAsWarnings(): void
     {
         $config = $this->config(['rate_limit' => false, 'uploads' => ['mode' => 'on', 'ttl' => 3]]);
@@ -60,6 +74,7 @@ final class ConfigTest extends TestCase
             'passwords' => ['user' => [password_hash('u', PASSWORD_DEFAULT, ['cost' => 4])], 'admin' => []],
             'uploads' => ['mode' => 'expire', 'ttl_days' => 9, 'max_bytes' => 1234],
             'code_theme' => 'nord',
+            'send_delay_ms' => 250,
             'rate_limits' => false,
         ])->toArray();
         $dir = $this->dataDir();
@@ -69,7 +84,7 @@ final class ConfigTest extends TestCase
             self::assertSame([], Config::fromDataDir($dir)->warnings);
 
             $text = (string) file_get_contents("$dir/config.php");
-            foreach (['access', 'server_secret', 'passwords', 'mode', 'ttl_days', 'max_bytes', 'keep_all_days', 'daily_days', 'weekly_days', 'code_theme', 'rate_limits'] as $option) {
+            foreach (['access', 'server_secret', 'passwords', 'mode', 'ttl_days', 'max_bytes', 'keep_all_days', 'daily_days', 'weekly_days', 'code_theme', 'send_delay_ms', 'rate_limits'] as $option) {
                 self::assertStringContainsString("'$option' =>", $text, "option $option is written out");
             }
             self::assertGreaterThan(20, substr_count($text, '//'), 'and explained');

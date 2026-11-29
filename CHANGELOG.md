@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 94 ms, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to 44 KB/s. See [docs/benchmark.md](docs/benchmark.md).
+Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 43 ms of being sent, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to 44 KB/s. See [docs/benchmark.md](docs/benchmark.md).
 
 ### Changed behaviour: please read before updating
 
@@ -23,6 +23,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
 - The start page marks recently opened pads that no longer exist on the server, with a button that removes them from the list.
 - `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
+- `send_delay_ms` in the config (Docker: `PHPAD_SEND_DELAY_MS`): how long browsers collect keystrokes before sending, default 100 ms as before. 250 ms halves phPad's CPU under load; others see keystrokes about that much later. See [docs/benchmark.md](docs/benchmark.md#batch-window).
 - Docker: `PHPAD_WRITE_BUFFER_SECONDS` and `PHPAD_CONFIG_CACHE_SECONDS` can be set in the environment.
 - Documentation restructured: a short README, everything else by topic in [docs/](docs/README.md).
 
@@ -31,6 +32,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - Persistent SQLite connections under PHP-FPM: before, the database log was rewritten and deleted after nearly every request.
 - The config, the version header and the database migration check are cached in APCu.
 - SQLite's log is copied into the database after a response instead of inside one.
+- PHP keeps its connection to nchan open across requests instead of a new one per publish, a kept database connection skips its setup, existing pads are remembered in APCu, and the Docker image preloads all classes: about 30 % less CPU under load.
 - Edits are written in batches (see above), and each pad's edits of a batch are stored as one row, with the pad referred to by an integer: about 70 % fewer database writes.
 
 ### Fixed
