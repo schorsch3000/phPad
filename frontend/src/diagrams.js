@@ -96,14 +96,14 @@ function themeVariables(isDark) {
     };
 }
 
-async function renderMermaid(source) {
+async function renderMermaid(source, isDark) {
     mermaidLoad ??= import('mermaid').then((m) => m.default);
     const mermaid = await mermaidLoad;
     mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
         theme: 'base',
-        themeVariables: themeVariables(dark()),
+        themeVariables: themeVariables(isDark),
         htmlLabels: false,
         flowchart: { htmlLabels: false },
         fontFamily: 'Fira Sans, system-ui, sans-serif',
@@ -117,12 +117,12 @@ async function renderMermaid(source) {
     }
 }
 
-async function renderGraphviz(source) {
+async function renderGraphviz(source, isDark) {
     vizLoad ??= import('@viz-js/viz').then((m) => m.instance());
     const viz = await vizLoad;
     // defaults like Graphviz's -G/-N/-E options: what the diagram sets itself wins. Without them it is
     // black on white, also in dark mode
-    const c = COLORS[dark() ? 'dark' : 'light'];
+    const c = COLORS[isDark ? 'dark' : 'light'];
     const font = { fontname: 'Fira Sans', fontcolor: c.text };
     const result = viz.render(source, {
         format: 'svg',
@@ -151,11 +151,12 @@ function show(box, result) {
 }
 
 /** Draws every diagram placeholder in el. Cached drawings appear at once, others when ready. */
-export function renderDiagrams(el) {
+export function renderDiagrams(el, { isDark = dark() } = {}) {
+    const done = [];
     for (const box of el.querySelectorAll('.diagram[data-diagram]:not([data-rendered])')) {
         const kind = box.dataset.diagram;
         const source = box.textContent;
-        const key = `${kind}|${dark() ? 'dark' : 'light'}|${source}`;
+        const key = `${kind}|${isDark ? 'dark' : 'light'}|${source}`;
         const cached = cache.get(key);
         if (cached) {
             show(box, cached);
@@ -164,8 +165,8 @@ export function renderDiagrams(el) {
         if (!pending.has(key)) {
             const drawing =
                 kind === 'mermaid'
-                    ? (mermaidQueue = mermaidQueue.then(() => renderMermaid(source)))
-                    : renderGraphviz(source);
+                    ? (mermaidQueue = mermaidQueue.then(() => renderMermaid(source, isDark)))
+                    : renderGraphviz(source, isDark);
             pending.set(
                 key,
                 drawing
@@ -182,8 +183,8 @@ export function renderDiagrams(el) {
             );
             if (kind === 'mermaid') mermaidQueue = mermaidQueue.catch(() => {}); // one failure must not block the rest
         }
-        pending.get(key).then((result) => {
-            if (box.isConnected) show(box, result); // the preview may have been rebuilt meanwhile
-        });
+        // a box of a preview rebuilt meanwhile is simply not on the page any more
+        done.push(pending.get(key).then((result) => show(box, result)));
     }
+    return Promise.all(done);
 }

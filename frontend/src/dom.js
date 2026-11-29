@@ -36,6 +36,7 @@ const ICONS = {
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     format: '<path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h13"/><path d="m18 11 1.5 1.5L18 14"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
 };
@@ -96,9 +97,10 @@ export function toast(message) {
  *
  * @param {string} label
  * @param {{label: string, onSelect: () => void, danger?: boolean}[]} items
+ * @param {{iconName?: string}} [options] iconName: an icon button (label becomes its tooltip and aria-label)
  * @returns {{element: HTMLElement, dispose: () => void}}
  */
-export function menuButton(label, items) {
+export function menuButton(label, items, { iconName } = {}) {
     const buttons = items.map((item) =>
         h(
             'button',
@@ -115,7 +117,19 @@ export function menuButton(label, items) {
         ),
     );
     const menu = h('div', { class: 'menu', role: 'menu', hidden: true }, buttons);
-    const trigger = h('button', { class: 'btn small', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, label);
+    const trigger = iconName
+        ? h(
+              'button',
+              {
+                  class: 'icon-btn',
+                  'aria-label': label,
+                  title: label,
+                  'aria-haspopup': 'menu',
+                  'aria-expanded': 'false',
+              },
+              icon(iconName),
+          )
+        : h('button', { class: 'btn small', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, label);
     const element = h('div', { class: 'menu-wrap' }, trigger, menu);
 
     function open(focusIndex = 0) {

@@ -42,7 +42,7 @@
     color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
     :root {
         --bg: #18181b;
         --surface: #1c1c1f;
@@ -151,7 +151,7 @@
     --tok-type: #b57614;
     --tok-attr: #076678;
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
     :root,
     :root[data-code-theme='dracula'] {
         --tok-keyword: #ff79c6;
@@ -1378,4 +1378,28 @@ button.avatar {
 /* remote cursors from y-codemirror.next */
 .cm-ySelectionCaret {
     border-left-width: 2px !important;
+}
+
+/* Printing a pad (Download > Print): only the rendered pad, which export.js puts into .print-root */
+.print-root {
+    display: none;
+}
+@media print {
+    body:has(> .print-root) > :not(.print-root) {
+        display: none !important;
+    }
+    :root {
+        color-scheme: light; /* also the checkboxes */
+    }
+    .print-root {
+        display: block;
+        color: #000;
+        background: #fff;
+    }
+    .print-root pre,
+    .print-root table,
+    .print-root .diagram,
+    .print-root .math-display {
+        break-inside: avoid;
+    }
 }

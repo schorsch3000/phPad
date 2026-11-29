@@ -726,3 +726,41 @@ test('math: $inline$, $$display$$ and ```math are drawn with KaTeX; prices stay 
         )
         .toBe(true);
 });
+
+test('downloads: Markdown, a standalone web page, and printing only the pad', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const text = '# Trip plan\n\n- [x] book\n\nArea $a^2$\n\n```dot\ndigraph { a -> b }\n```\n';
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
+    await expect(alice.page).toHaveTitle('Trip plan · phPad');
+    const download = async (item) => {
+        await alice.page.getByRole('button', { name: 'Download' }).click();
+        const [file] = await Promise.all([
+            alice.page.waitForEvent('download'),
+            alice.page.getByRole('menuitem', { name: item }).click(),
+        ]);
+        const chunks = [];
+        for await (const c of await file.createReadStream()) chunks.push(c);
+        return { name: file.suggestedFilename(), body: Buffer.concat(chunks).toString('utf8') };
+    };
+
+    const md = await download('Markdown (.md)');
+    expect(md).toEqual({ name: 'Trip-plan.md', body: text });
+
+    const html = await download('Web page (.html)');
+    expect(html.name).toBe('Trip-plan.html');
+    expect(html.body).toContain('<title>Trip plan</title>');
+    expect(html.body).toContain('<h1');
+    expect(html.body).toContain('<svg'); // the diagram, drawn
+    expect(html.body).toContain('<math'); // the formula, as MathML
+    expect(html.body).not.toMatch(/<script|data-line|\/assets\//); // self-contained and inert
+
+    // printing shows only the rendered pad
+    await alice.page.evaluate(
+        () => (window.print = () => (window.printed = document.querySelector('.print-root')?.textContent)),
+    );
+    await alice.page.getByRole('button', { name: 'Download' }).click();
+    await alice.page.getByRole('menuitem', { name: 'Print or save as PDF' }).click();
+    await expect.poll(() => alice.page.evaluate(() => window.printed)).toContain('Trip plan');
+});

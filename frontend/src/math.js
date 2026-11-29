@@ -102,21 +102,28 @@ let katex = null;
 let katexLoad = null;
 const cache = new Map();
 
-/** Draws every math placeholder in el. Cached formulas appear at once, the first ones once KaTeX has loaded. */
-export function renderMath(el) {
+/**
+ * Draws every math placeholder in el. Cached formulas appear at once, the first ones once KaTeX has loaded.
+ * mathml: as MathML, which browsers draw without KaTeX's stylesheet (for downloads). Resolves when drawn.
+ */
+export function renderMath(el, { mathml = false } = {}) {
     const boxes = [...el.querySelectorAll('.math[data-math]:not([data-rendered])')];
-    if (boxes.length === 0) return;
+    if (boxes.length === 0) return Promise.resolve();
     const draw = () => {
         for (const box of boxes) {
-            if (!box.isConnected) continue;
             const display = box.classList.contains('math-display');
             const tex = box.textContent;
-            const key = `${display ? 'D' : 'I'}${tex}`;
+            const key = `${display ? 'D' : 'I'}${mathml ? 'M' : 'H'}${tex}`;
             let html = cache.get(key);
             if (html === undefined) {
                 // trust: false (the default) keeps \href, \url and friends from making javascript: links
                 html = DOMPurify.sanitize(
-                    katex.renderToString(tex, { displayMode: display, throwOnError: false, output: 'html' }),
+                    katex.renderToString(tex, {
+                        displayMode: display,
+                        throwOnError: false,
+                        output: mathml ? 'mathml' : 'html',
+                    }),
+                    { USE_PROFILES: { html: true, mathMl: true } },
                 );
                 cache.set(key, html);
                 if (cache.size > 500) cache.delete(cache.keys().next().value);
@@ -125,7 +132,7 @@ export function renderMath(el) {
             box.dataset.rendered = '';
         }
     };
-    if (katex) return draw();
+    if (katex) return Promise.resolve(draw());
     katexLoad ??= import('katex').then((m) => (katex = m.default));
-    katexLoad.then(draw);
+    return katexLoad.then(draw);
 }

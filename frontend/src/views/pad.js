@@ -6,6 +6,7 @@ import { applyEdits, createEditor, insertAtCursor } from '../editor.js';
 import { getColor, getName, getView, rememberPad, setPresenterToken, setView } from '../local.js';
 import { navigate } from '../router.js';
 import { findBox } from '../checkboxes.js';
+import { downloadHtml, downloadMarkdown, printPad } from '../export.js';
 import { formatMarkdown, textEdits } from '../format.js';
 import { renderInto } from '../markdown.js';
 import { coupleScrolling } from '../scrollsync.js';
@@ -96,6 +97,20 @@ export function padView(root, me, padId) {
                 },
             ]);
         if (adminMenu) timers.push(adminMenu.dispose);
+        const failed = (err) => toast(`Could not create the download: ${err.message}`);
+        const downloadMenu = menuButton(
+            'Download',
+            [
+                { label: 'Markdown (.md)', onSelect: () => downloadMarkdown(sync.title, sync.text.toString()) },
+                {
+                    label: 'Web page (.html)',
+                    onSelect: () => downloadHtml(sync.title, sync.text.toString()).catch(failed),
+                },
+                { label: 'Print or save as PDF', onSelect: () => printPad(sync.text.toString()).catch(failed) },
+            ],
+            { iconName: 'download' },
+        );
+        timers.push(downloadMenu.dispose);
 
         const header = h(
             'header',
@@ -151,6 +166,7 @@ export function padView(root, me, padId) {
                     { class: 'icon-btn', 'aria-label': 'History', title: 'History', onclick: toggleHistory },
                     icon('history'),
                 ),
+                downloadMenu.element,
                 // opens in a new tab, so the pad stays open
                 h(
                     'a',
