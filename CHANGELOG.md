@@ -14,6 +14,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
     ```
 - **Links carry the title in the path:** `/p/<id>/Sprint-planning` instead of `/p/<id>#Sprint-planning`, so jumping to a section (`[TOC]`, footnotes) no longer replaces it. Old links still work and are corrected.
 - **New databases use 1 KB pages**, which cuts database writes by about three quarters. An existing database keeps its 4 KB pages; to switch, rebuild it while phPad is stopped (`sqlite3 phpad.sqlite 'PRAGMA journal_mode=DELETE; PRAGMA page_size=1024; VACUUM; PRAGMA journal_mode=WAL;'`), or start with a fresh one.
+- **Keystrokes reach others about 0.25 s after typing** instead of 0.1 s: browsers now collect them for 250 ms before sending (`send_delay_ms`), which halves phPad's CPU under load. Set `send_delay_ms => 100` for the old behaviour. See [docs/benchmark.md](docs/benchmark.md#batch-window).
 - **The database is rebuilt once** on the first request after the update (migration 003): updates and checkpoints get new tables, with every row copied over. On a large database that request takes a moment; a backup before updating is a good idea as always.
 - **Docker:** PHP publishes to nchan over a Unix socket, and update and cursor requests are no longer in the access log.
 
@@ -23,7 +24,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
 - The start page marks recently opened pads that no longer exist on the server, with a button that removes them from the list.
 - `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
-- `send_delay_ms` in the config (Docker: `PHPAD_SEND_DELAY_MS`): how long browsers collect keystrokes before sending, default 100 ms as before. 250 ms halves phPad's CPU under load; others see keystrokes about that much later. See [docs/benchmark.md](docs/benchmark.md#batch-window).
+- `send_delay_ms` in the config (Docker: `PHPAD_SEND_DELAY_MS`): how long browsers collect keystrokes before sending (see above).
 - Docker: `PHPAD_WRITE_BUFFER_SECONDS` and `PHPAD_CONFIG_CACHE_SECONDS` can be set in the environment.
 - Documentation restructured: a short README, everything else by topic in [docs/](docs/README.md).
 

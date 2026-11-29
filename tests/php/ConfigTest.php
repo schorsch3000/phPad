@@ -29,9 +29,9 @@ final class ConfigTest extends TestCase
         $this->config(['code_theme' => 'rainbow']);
     }
 
-    public function testSendDelayDefaultsTo100MsAndIsChecked(): void
+    public function testSendDelayDefaultsTo250MsAndIsChecked(): void
     {
-        self::assertSame(100, $this->config([])->sendDelayMs);
+        self::assertSame(250, $this->config([])->sendDelayMs);
         self::assertSame(0, $this->config(['send_delay_ms' => 0])->sendDelayMs);
         foreach ([-1, 2001, '250', 2.5] as $bad) {
             try {
@@ -74,7 +74,7 @@ final class ConfigTest extends TestCase
             'passwords' => ['user' => [password_hash('u', PASSWORD_DEFAULT, ['cost' => 4])], 'admin' => []],
             'uploads' => ['mode' => 'expire', 'ttl_days' => 9, 'max_bytes' => 1234],
             'code_theme' => 'nord',
-            'send_delay_ms' => 250,
+            'send_delay_ms' => 400,
             'rate_limits' => false,
         ])->toArray();
         $dir = $this->dataDir();

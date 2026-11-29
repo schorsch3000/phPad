@@ -355,6 +355,8 @@ export function padView(root, me, padId) {
 
         async function startPresentation() {
             try {
+                // the slides load the pad from the server: edits still waiting for the send delay go first
+                if (sync.hasUnsavedChanges()) await sync.flushNow();
                 const { id, token } = await api(`/api/pads/${padId}/presentations`, { method: 'POST' });
                 setPresenterToken(id, token);
                 navigate(`/p/${padId}/present/${id}`);

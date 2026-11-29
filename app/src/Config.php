@@ -61,7 +61,7 @@ final readonly class Config
     /**
      * Default of send_delay_ms.
      */
-    public const int SEND_DELAY_MS = 100;
+    public const int SEND_DELAY_MS = 250;
 
     /**
      * the format before config.php; still read, with a warning to convert it

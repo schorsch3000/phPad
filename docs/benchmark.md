@@ -1,12 +1,12 @@
 # Benchmark: phPad, HedgeDoc and Docmost on a Raspberry Pi 3
 
-Measured on 2026-11-29. All three were installed with Docker Compose on the same Raspberry Pi, run one at a time, and measured with no load and three load levels. phPad is version 2b7fa8b (the real Docker image built on the Pi) with its default batch window of 100 ms; the benchmark found several problems in earlier versions, which were fixed along the way (see "How phPad got there"). Memory and SD card writes are counted per container (cgroups), so the rest of the Pi and Docker's logs are not in them.
+Measured on 2026-11-29. All three were installed with Docker Compose on the same Raspberry Pi, run one at a time, and measured with no load and three load levels. phPad is version 2b7fa8b (the real Docker image built on the Pi) with a batch window of 100 ms (the default then; it is 250 ms now, see [Batch window](#batch-window)); the benchmark found several problems in earlier versions, which were fixed along the way (see "How phPad got there"). Memory and SD card writes are counted per container (cgroups), so the rest of the Pi and Docker's logs are not in them.
 
 ## Summary
 
 - **Memory:** phPad needs 23–42 MB, HedgeDoc 263–408 MB, Docmost 416–463 MB (app plus database, page cache included); without page cache 19–31 MB, 125–245 MB and 245–315 MB.
-- **Latency:** at low and mid load all three deliver a keystroke to the others in under 30 ms at p99 (Docmost: 64 ms at mid load); phPad's browser collects keystrokes for 100 ms before it sends them, which comes on top (see [Batch window](#batch-window)). With 60 people typing, median delivery is 8 ms for phPad, 202 ms for HedgeDoc and 10 ms for Docmost, and p99 43, 481 and 216 ms.
-- **CPU:** phPad costs the most per keystroke: at high load 2.19 of the Pi's 4 cores, against 1.20 (HedgeDoc, whose single Node process is at its limit) and 0.95 (Docmost). Each edit batch is an HTTP request through PHP-FPM, where the others handle a message on an open WebSocket. With a batch window of 250 ms (`send_delay_ms`) phPad needs 1.04 cores, with 500 ms 0.67.
+- **Latency:** at low and mid load all three deliver a keystroke to the others in under 30 ms at p99 (Docmost: 64 ms at mid load); phPad's browser collects keystrokes for 100 ms here (250 ms by default now) before it sends them, which comes on top (see [Batch window](#batch-window)). With 60 people typing, median delivery is 8 ms for phPad, 202 ms for HedgeDoc and 10 ms for Docmost, and p99 43, 481 and 216 ms.
+- **CPU:** phPad costs the most per keystroke: at high load 2.19 of the Pi's 4 cores, against 1.20 (HedgeDoc, whose single Node process is at its limit) and 0.95 (Docmost). Each edit batch is an HTTP request through PHP-FPM, where the others handle a message on an open WebSocket. With the default batch window of 250 ms (`send_delay_ms`) phPad needs 1.04 cores, less than HedgeDoc; with 500 ms 0.67.
 - **SD card writes:** 6–45 KB/s for phPad, 15–63 KB/s for HedgeDoc, under 20 KB/s for Docmost. phPad stores each pad's edits every 2 s as one row; HedgeDoc saves each changed note once a second, Docmost each pad's state 10 s after the last change.
 - **Errors:** none in any app at any level, and every document converged.
 
@@ -105,12 +105,12 @@ What each fix was about:
 
 ## Batch window
 
-The browser collects keystrokes for `send_delay_ms` (default 100 ms) and sends them as one request. Others see each keystroke that much later (the editor replays a batch with its typing rhythm), but a longer window means fewer requests, and phPad's CPU is per request. phPad 2b7fa8b, same load model, the load generator batching like the browser; "Keystroke" is the time from a batch's first keystroke until another person has it:
+The browser collects keystrokes for `send_delay_ms` (default 250 ms) and sends them as one request. Others see each keystroke that much later (the editor replays a batch with its typing rhythm), but a longer window means fewer requests, and phPad's CPU is per request. phPad 2b7fa8b, same load model, the load generator batching like the browser; "Keystroke" is the time from a batch's first keystroke until another person has it:
 
 | Window           | Cores low / mid / high | Requests/s at high load | Keystroke p50 / p95 / p99 at high load | Delivery p99 at high load |
 | ---------------- | ---------------------- | ----------------------- | -------------------------------------- | ------------------------- |
-| 100 ms (default) | 0.15 / 0.56 / 2.19     | 247                     | 141 / 207 / 253 ms                     | 43 ms                     |
-| 250 ms           | 0.09 / 0.33 / 1.04     | 131                     | 289 / 381 / 402 ms                     | 18 ms                     |
+| 100 ms           | 0.15 / 0.56 / 2.19     | 247                     | 141 / 207 / 253 ms                     | 43 ms                     |
+| 250 ms (default) | 0.09 / 0.33 / 1.04     | 131                     | 289 / 381 / 402 ms                     | 18 ms                     |
 | 500 ms           | 0.06 / 0.21 / 0.67     | 84                      | 534 / 627 / 649 ms                     | 14 ms                     |
 
 With 250 ms phPad needs less CPU than HedgeDoc (1.20 cores) at high load, and a keystroke shows up for others in about 0.3 s. SD card writes and memory hardly change (the write buffer batches either way).

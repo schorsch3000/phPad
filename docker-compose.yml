@@ -19,6 +19,6 @@ services:
       PHPAD_ACCESS: public-read # public | public-read | private
       PHPAD_UPLOADS: 'on' # off | on | expire
       # PHPAD_CODE_THEME: dracula
-      # PHPAD_SEND_DELAY_MS: 100 # how long browsers collect keystrokes; 250 uses much less CPU on small hardware
+      # PHPAD_SEND_DELAY_MS: 250 # how long browsers collect keystrokes; less is faster, more saves CPU
     volumes:
       - ./data:/data

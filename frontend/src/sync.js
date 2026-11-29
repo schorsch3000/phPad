@@ -10,7 +10,7 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import { api, clientId, fromBase64, toBase64 } from './api.js';
 
 const REMOTE = 'remote';
-const SEND_DELAY = 100; // ms to collect keystrokes into one POST, unless the server says otherwise (send_delay_ms)
+const SEND_DELAY = 250; // ms to collect keystrokes into one POST, unless the server says otherwise (send_delay_ms)
 // Cursor updates are throttled, not debounced: while someone types they go out steadily, at most
 // every 250 ms, and always with the latest position (so a pause never leaves a stale cursor).
 const AWARENESS_INTERVAL = 250;

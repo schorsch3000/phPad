@@ -146,7 +146,7 @@ test('remote typing is replayed keystroke by keystroke, not in jumps', async ({ 
         window.phpadSync.text.observe(() => window.changeTimes.push(performance.now()));
     });
     await editorText(alice.page).click();
-    await alice.page.keyboard.type('abcdefghij', { delay: 30 }); // ~3 keystrokes per 100 ms batch
+    await alice.page.keyboard.type('abcdefghij', { delay: 30 }); // several keystrokes per batch
 
     await expect(editorText(bob.page)).toContainText('abcdefghij');
     const times = await bob.page.evaluate(() => window.changeTimes);
