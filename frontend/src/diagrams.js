@@ -25,13 +25,81 @@ let mermaidId = 0;
 
 const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
 
+// Series colors for pie, bar and line charts, in a fixed order: eight hues checked for colorblind
+// separation and contrast, each stepped for its background (light: white, dark: phPad's #18181b).
+// Mermaid's own are pastels, and a line in its first color was barely visible.
+const SERIES = {
+    light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
+    dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
+};
+
+/** Mermaid's "base" theme in phPad's colors: the accent for shapes, the page's text and line colors. */
+function themeVariables(isDark) {
+    const c = isDark
+        ? {
+              bg: '#18181b',
+              text: '#fafafa',
+              muted: '#a1a1aa',
+              box: '#2b2d4a',
+              border: '#b0b3d6',
+              alt: '#27272a',
+              note: '#3f3a1e',
+          }
+        : {
+              bg: '#ffffff',
+              text: '#18181b',
+              muted: '#52525b',
+              box: '#ecedf7',
+              border: '#474a8a',
+              alt: '#f4f4f5',
+              note: '#fef9c3',
+          };
+    const series = SERIES[isDark ? 'dark' : 'light'];
+    return {
+        darkMode: isDark,
+        background: c.bg,
+        fontFamily: 'Fira Sans, system-ui, sans-serif',
+        primaryColor: c.box,
+        primaryBorderColor: c.border,
+        primaryTextColor: c.text,
+        secondaryColor: c.alt,
+        tertiaryColor: c.alt,
+        lineColor: c.muted,
+        textColor: c.text,
+        noteBkgColor: c.note,
+        noteTextColor: c.text,
+        ...Object.fromEntries(series.map((color, i) => [`pie${i + 1}`, color])),
+        pieTitleTextColor: c.text,
+        pieLegendTextColor: c.text,
+        pieSectionTextColor: '#18181b', // dark ink reads on all eight hues
+        pieStrokeColor: c.bg, // a thin gap between the slices
+        pieStrokeWidth: '2px',
+        pieOuterStrokeWidth: '0px',
+        pieOpacity: '1', // Mermaid's 0.7 made the slices paler than their legend
+        xyChart: {
+            backgroundColor: c.bg,
+            titleColor: c.text,
+            xAxisLabelColor: c.muted,
+            xAxisTitleColor: c.text,
+            xAxisTickColor: c.muted,
+            xAxisLineColor: c.muted,
+            yAxisLabelColor: c.muted,
+            yAxisTitleColor: c.text,
+            yAxisTickColor: c.muted,
+            yAxisLineColor: c.muted,
+            plotColorPalette: series.join(','),
+        },
+    };
+}
+
 async function renderMermaid(source) {
     mermaidLoad ??= import('mermaid').then((m) => m.default);
     const mermaid = await mermaidLoad;
     mermaid.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
-        theme: dark() ? 'dark' : 'default',
+        theme: 'base',
+        themeVariables: themeVariables(dark()),
         htmlLabels: false,
         flowchart: { htmlLabels: false },
         fontFamily: 'Fira Sans, system-ui, sans-serif',

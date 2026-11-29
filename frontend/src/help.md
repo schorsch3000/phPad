@@ -112,6 +112,24 @@ graph LR
   Review -->|no| Write
 ```
 
+Mermaid also draws charts: `pie`, and `xychart` with `bar` and `line` rows:
+
+```mermaid
+pie title Pets
+  "Dogs" : 386
+  "Cats" : 85
+  "Fish" : 40
+```
+
+```mermaid
+xychart
+  title "Sales"
+  x-axis [jan, feb, mar, apr]
+  y-axis "Revenue" 0 --> 100
+  bar [30, 60, 45, 80]
+  line [20, 50, 70, 65]
+```
+
 `graphviz` (or `dot`) draws one in [Graphviz](https://graphviz.org/)'s DOT language:
 
 ```graphviz
