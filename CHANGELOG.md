@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 83 ms, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to 158 KB/s. See [docs/benchmark.md](docs/benchmark.md).
+Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 85 ms, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to about 150 KB/s. See [docs/benchmark.md](docs/benchmark.md).
 
 ### Changed behaviour: please read before updating
 
