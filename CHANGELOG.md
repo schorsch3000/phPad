@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 85 ms, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to about 150 KB/s. See [docs/benchmark.md](docs/benchmark.md).
+Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 99 % of keystrokes now reach the others within 94 ms, with no errors; v0.1.0 took up to 2.2 s there (under a somewhat heavier load model) and lost live messages from about 20 people on. Writes to the SD card dropped from over 1 MB/s to 44 KB/s. See [docs/benchmark.md](docs/benchmark.md).
 
 ### Changed behaviour: please read before updating
 
@@ -14,6 +14,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
     ```
 - **Links carry the title in the path:** `/p/<id>/Sprint-planning` instead of `/p/<id>#Sprint-planning`, so jumping to a section (`[TOC]`, footnotes) no longer replaces it. Old links still work and are corrected.
 - **New databases use 1 KB pages**, which cuts database writes by about three quarters. An existing database keeps its 4 KB pages; to switch, rebuild it while phPad is stopped (`sqlite3 phpad.sqlite 'PRAGMA journal_mode=DELETE; PRAGMA page_size=1024; VACUUM; PRAGMA journal_mode=WAL;'`), or start with a fresh one.
+- **The database is rebuilt once** on the first request after the update (migration 003): updates and checkpoints get new tables, with every row copied over. On a large database that request takes a moment; a backup before updating is a good idea as always.
 - **Docker:** PHP publishes to nchan over a Unix socket, and update and cursor requests are no longer in the access log.
 
 ### New
@@ -22,6 +23,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
 - The start page marks recently opened pads that no longer exist on the server, with a button that removes them from the list.
 - `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
+- Docker: `PHPAD_WRITE_BUFFER_SECONDS` and `PHPAD_CONFIG_CACHE_SECONDS` can be set in the environment.
 - Documentation restructured: a short README, everything else by topic in [docs/](docs/README.md).
 
 ### Performance
@@ -29,7 +31,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - Persistent SQLite connections under PHP-FPM: before, the database log was rewritten and deleted after nearly every request.
 - The config, the version header and the database migration check are cached in APCu.
 - SQLite's log is copied into the database after a response instead of inside one.
-- Edits are written in batches (see above).
+- Edits are written in batches (see above), and each pad's edits of a batch are stored as one row, with the pad referred to by an integer: about 70 % fewer database writes.
 
 ### Fixed
 

@@ -10,7 +10,7 @@
 - **Markdown with the extras teams use:** tables, clickable checkboxes, `[TOC]`, highlighted code with line numbers and a copy button, footnotes, info boxes, emoji. A built-in guide shows all of it.
 - **History:** versions are saved as people pause; any version can be restored, and the restore can be undone.
 - **Presentations from the same pad:** `---` separates slides, the audience follows the presenter's link.
-- **Small:** about 50 MB of memory, no Node.js or database server at runtime, no background processes. On a Raspberry Pi 3 it serves 60 people typing at once and delivers 99 % of their keystrokes within 90 ms, with a seventh of the memory HedgeDoc or Docmost need ([benchmark](docs/benchmark.md)).
+- **Small:** about 50 MB of memory, no Node.js or database server at runtime, no background processes. On a Raspberry Pi 3 it serves 60 people typing at once and delivers 99 % of their keystrokes within 90 ms, with a sixth of the memory HedgeDoc or Docmost need ([benchmark](docs/benchmark.md)).
 - **Simple access control:** one setting for the whole server (public, public-read or private), shared passwords for users and admins, no accounts to manage.
 
 ![A slide in presentation mode](docs/images/presentation.png)
