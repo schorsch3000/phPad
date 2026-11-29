@@ -20,6 +20,9 @@ NCHAN_KEY="$(head -c 32 /dev/urandom | base64 | tr -d '/+=')"
 export NCHAN_KEY
 printf '"%s" "phpad";\n' "$NCHAN_KEY" > /etc/nginx/nchan-keys.conf
 
+# tuning from the environment, passed on to PHP-FPM (docker/php-fpm.conf); empty means the default
+export PHPAD_WRITE_BUFFER_SECONDS="${PHPAD_WRITE_BUFFER_SECONDS:-}" PHPAD_CONFIG_CACHE_SECONDS="${PHPAD_CONFIG_CACHE_SECONDS:-}"
+
 # housekeeping (expired images, old presentations, history thinning) every 15 minutes
 (while sleep 900; do su -s /bin/sh www-data -c "php '$APP/bin/cleanup' '$DATA'" || true; done) &
 

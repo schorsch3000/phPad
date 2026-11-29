@@ -16,6 +16,7 @@ Then open http://localhost:8080 and log in with that password. To build the imag
 - **Settings** from the environment (in `docker-compose.yml` or `.env`) are applied at every start:
     - `PHPAD_ADMIN_PASSWORD` (required), `PHPAD_USER_PASSWORD` (optional): valid in addition to the hashes in `config.php`; they are kept in `data/overrides.json`, which the container rewrites at every start
     - `PHPAD_ACCESS` (`public`, `public-read`, `private`), `PHPAD_UPLOADS` (`off`, `on`, `expire`), `PHPAD_CODE_THEME`
+    - `PHPAD_WRITE_BUFFER_SECONDS`, `PHPAD_CONFIG_CACHE_SECONDS`: tuning, see [Configuration](configuration.md)
 - **Everything else** is in `data/config.php` next to `docker-compose.yml` (mounted as `/data`, together with the database and the images); every option is explained in the file itself and in [Configuration](configuration.md). Check it with `docker compose exec phpad php app/bin/check-config`. The container makes the folder belong to the web server user (uid 33).
 - **HTTPS:** put a reverse proxy in front (Caddy, Traefik, nginx) that sends `X-Forwarded-Proto` and `X-Forwarded-For`. Live updates are Server-Sent Events: the proxy must not buffer responses (Caddy and Traefik don't; for nginx as proxy, the container marks the live connection with `X-Accel-Buffering: no`).
 - **Updates:** `docker compose pull && docker compose up -d`. Open browser tabs reload by themselves. Before it stops, the container writes back edits still waiting in memory, so updating and restarting lose nothing.
