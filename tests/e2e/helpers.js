@@ -102,3 +102,39 @@ export async function stopNginx() {
 export function startNginx() {
     if (!existsSync(`${RUN}/nginx.pid`)) execFileSync('nginx', nginxArgs);
 }
+
+const PORT = Number(process.env.PHPAD_E2E_PORT || 8181);
+
+function fpmRunning() {
+    try {
+        return execFileSync('pgrep', ['-f', `${RUN}/php-fpm.conf`], { encoding: 'utf8' }).trim() !== '';
+    } catch {
+        return false; // pgrep exits with 1 when nothing matches
+    }
+}
+
+/**
+ * Stops the whole stack (nginx and PHP-FPM, with APCu and its write buffer) and starts it again on the same
+ * data. Like an operator who follows docs/operations.md: first a request with X-Phpad-Flush, so edits still
+ * waiting in memory are written, unless $flush is false.
+ */
+export async function restartServer({ flush = true } = {}) {
+    if (flush) {
+        const res = await fetch(`http://localhost:${PORT}/api/me`, { headers: { 'X-Phpad-Flush': '1' } });
+        expect(res.status).toBe(200);
+    }
+    execFileSync(new URL('../../dev/down', import.meta.url).pathname);
+    // the old processes must be gone before new ones take the port and the socket
+    for (let i = 0; i < 100; i++) {
+        const up = await fetch(`http://localhost:${PORT}/api/me`).then(
+            () => true,
+            () => false,
+        );
+        if (!up && !fpmRunning()) break;
+        await new Promise((r) => setTimeout(r, 100));
+    }
+    execFileSync(new URL('../../dev/up', import.meta.url).pathname, {
+        stdio: 'ignore',
+        env: { ...process.env, PHPAD_DEV_PORT: String(PORT), PHPAD_DEV_DATA: DATA },
+    });
+}
