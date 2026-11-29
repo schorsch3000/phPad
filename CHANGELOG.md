@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0 (2026-11-29)
+
+### New
+
+- **Release archive:** every release on GitHub comes with `phPad-<version>.tar.gz` (and a `.sha256`): the ready-built `app/` and `htdocs/`, exactly what a deploy copies, for installing and updating without Node.js. See [docs/installation.md](docs/installation.md#1-copy-the-files).
+
+### Fixed
+
+- The check of incoming Yjs data accepted numbers beyond JavaScript's safe integer range (up to 2^56), which Yjs reads with silently lost precision, so a client id or clock could point at the wrong item. Numbers are now limited to 2^53 - 1 and must be in their shortest form, as Yjs writes them.
+
+### For developers
+
+- `make release-archive` builds the archive for the tag on HEAD; `.github/workflows/release.yml` builds it on every `v*` tag and publishes the GitHub release with the tag's changelog section as notes. The archive is reproducible: the same commit gives the same bytes.
+
 ## v0.2.0 (2026-11-29)
 
 Lighter and faster under load, safer against losing edits, and a lot more to write with: math, diagrams and charts, a format button, downloads, a speaker view and comparing versions.
@@ -39,7 +53,6 @@ On a Raspberry Pi 3 with 60 people typing, 99 % of edits reach the others within
 - Ctrl+A in the editor selects its text, not the whole page.
 - Open tabs give the server back edits it lost in a crash or power cut: after a reconnect, a tab sends what the server is missing.
 - Settings: `send_delay_ms` (Docker: `PHPAD_SEND_DELAY_MS`); `PHPAD_WRITE_BUFFER_SECONDS` and `PHPAD_CONFIG_CACHE_SECONDS` also work in Docker; `NCHAN_PUB_SOCKET` publishes to nchan over a Unix socket (the Docker image does).
-- **Release archive:** every release on GitHub comes with `phPad-<version>.tar.gz`, the ready-built `app/` and `htdocs/` for installing without Node.js (see [docs/installation.md](docs/installation.md#1-copy-the-files)).
 - The documentation is reorganised: a short README, everything else by topic in [docs/](docs/README.md).
 
 ### Performance
