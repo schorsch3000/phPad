@@ -101,6 +101,18 @@ What each fix was about:
 5. **One commit per edit.** The write buffer keeps edits in APCu and writes them together every 2 s: p99 293 → 88 ms, SD card writes 2.1 MB/s → 158 KB/s.
 6. **One row per edit.** Even in one commit, every update was its own row, with the 22-character pad id in the row and again in the index: about 680 bytes written per edit of perhaps 50 bytes. Storing each pad's updates of a flush as one row, with the pad referred to by an integer, cut the app's SD card writes by 60–70 % at every load (high load: 149 → 44 KB/s per container), with the same CPU and latency.
 
+## Write buffer interval
+
+`PHPAD_WRITE_BUFFER_SECONDS` sets how long edits collect in APCu before they are written (default 2 s). phPad c8a59dd with each value, SD card writes per container; CPU, memory and latency did not change measurably:
+
+| Interval      | low: SD writes | mid: SD writes | high: SD writes, cores, delivery p50 / p95 / p99 |
+| ------------- | -------------- | -------------- | ------------------------------------------------ |
+| 2 s (default) | 4.8 KB/s       | 20 KB/s        | 44 KB/s, 3.11, 18 / 57 / 94 ms                   |
+| 5 s           | 4.7 KB/s       | 14 KB/s        | 28 KB/s, 3.12, 18 / 58 / 88 ms                   |
+| 10 s          | 3.8 KB/s       | 10 KB/s        | 22 KB/s, 3.14, 18 / 57 / 85 ms                   |
+
+A longer interval writes less, but a PHP-FPM crash or restart loses up to that many seconds on the server (open tabs send them back when they reconnect). The default stays at 2 s.
+
 ## What a crash loses
 
 |                              | phPad                                                                                     | HedgeDoc 1.12                                          | Docmost 0.98                                                                                               |
