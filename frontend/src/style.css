@@ -22,6 +22,7 @@
     --danger: #b91c1c;
     --ok: #15803d;
     --warn: #b45309;
+    --gone: #793862; /* php.net's purple, for pads that no longer exist */
     --active-line: rgba(0, 0, 0, 0.03);
     --selection: rgba(120, 124, 181, 0.28);
     --code-bg: #f4f4f5;
@@ -63,6 +64,7 @@
         --danger: #f87171;
         --ok: #4ade80;
         --warn: #fbbf24;
+        --gone: #c98bb9; /* #793862 lightened: too dark on a dark background */
         --active-line: rgba(255, 255, 255, 0.04);
         --selection: rgba(120, 124, 181, 0.38);
         --code-bg: #27272a;
@@ -597,7 +599,7 @@ input {
     font-weight: 500;
 }
 .recent-missing {
-    color: var(--warn);
+    color: var(--gone);
     white-space: nowrap;
     font-size: 13px;
 }
