@@ -8,6 +8,7 @@
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import { api, clientId, fromBase64, toBase64 } from './api.js';
+import { missingOnServer } from './recovery.js';
 
 const REMOTE = 'remote';
 
@@ -211,11 +212,8 @@ export class PadSync extends EventTarget {
             const data = await api(`/api/pads/${this.padId}`);
             if (data.checkpoint) applySafely(server, fromBase64(data.checkpoint.state));
             for (const u of data.updates) applySafely(server, fromBase64(u.data));
-            const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(server));
-            // the difference always carries the whole delete set; it matters only if it changes the text
-            const before = server.getText('md').toString();
-            Y.applyUpdate(server, missing);
-            if (server.getText('md').toString() === before) return;
+            const missing = missingOnServer(this.doc, server);
+            if (!missing) return;
             this.pending.push({ update: missing, at: performance.now() });
             this.dirtySince ??= Date.now();
             this.scheduleSend();

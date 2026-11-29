@@ -68,7 +68,7 @@ deploy: ## build the frontend and copy htdocs/ and app/ to the server (DEPLOY_HO
 
 check: analyse format-check test ## everything: static analysis, format check, all tests
 
-pre-commit: analyse format-check test-php ## what the git hook runs: like check, without the e2e tests (CI runs those)
+pre-commit: analyse format-check test-php test-js ## what the git hook runs: like check, without the e2e tests (CI runs those)
 
 analyse: lint-php stan rector-check eslint ## all static analysis
 
@@ -94,10 +94,13 @@ format-check-php: $(PRETTY_PHP)
 format-check-js: node_modules
 	git ls-files -z | xargs -0 npx prettier --check --log-level warn --ignore-unknown --no-error-on-unmatched-pattern
 
-test: test-php test-e2e ## all tests
+test: test-php test-js test-e2e ## all tests
 
 test-php: vendor ## PHPUnit
 	vendor/bin/phpunit
+
+test-js: node_modules ## Node tests of the browser's sync logic (Yjs only, no browser)
+	node --test tests/js/
 
 test-e2e: build ## Playwright end-to-end tests (starts its own stack on :8181)
 	npx playwright test
