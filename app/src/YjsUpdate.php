@@ -250,34 +250,46 @@ final class YjsUpdate
     }
 
     /**
-     * lib0's varUint: 7 bits per byte, least significant first; JavaScript numbers hold 53 bits.
+     * lib0's varUint: 7 bits per byte, least significant first, the high bit set on every byte but the
+     * last. Up to JavaScript's largest safe integer, 2^53 - 1: eight bytes, the eighth with only 4 bits
+     * (49 to 52). lib0 checks the range only before reading another byte, so a larger number in the last
+     * byte would lose precision silently, and a client id or clock would point at the wrong item.
+     * Overlong forms (a last byte of 0 after others) are refused: lib0 never writes them.
      */
     private function uint(): int
     {
         $n = 0;
         for ($shift = 0;; $shift += 7) {
-            if ($shift > 49) {
-                throw new \InvalidArgumentException('a number too large for the update');
-            }
             $b = $this->byte();
+            if ($shift === 49 && $b > 0xF) {
+                throw new \InvalidArgumentException('a number outside the safe integer range');
+            }
             $n |= ($b & 0x7F) << $shift;
             if ($b < 0x80) {
+                if ($b === 0 && $shift > 0) {
+                    throw new \InvalidArgumentException('a number in an overlong encoding');
+                }
                 return $n;
             }
         }
     }
 
     /**
-     * lib0's varInt: like varUint, but the first byte has a sign bit and 6 bits of value.
+     * lib0's varInt: like varUint, but the first byte has the sign (0x40) and 6 bits of value. Up to
+     * ±(2^53 - 1): eight bytes, the eighth with only 5 bits (48 to 52). Overlong forms are refused; a negative
+     * zero (0x40) is not one, lib0 writes -0 like that.
      */
     private function int(): void
     {
         $b = $this->byte();
         for ($shift = 6; $b & 0x80; $shift += 7) {
-            if ($shift > 49) {
-                throw new \InvalidArgumentException('a number too large for the update');
-            }
             $b = $this->byte();
+            if ($shift === 48 && $b > 0x1F) {
+                throw new \InvalidArgumentException('a number outside the safe integer range');
+            }
+            if ($b === 0) {
+                throw new \InvalidArgumentException('a number in an overlong encoding');
+            }
         }
     }
 }

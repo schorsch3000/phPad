@@ -63,7 +63,7 @@ final class YjsUpdateTest extends TestCase
             'cut off' => ['AQHC', 'count larger'],
             'bytes after the end' => ['AAAA', 'unexpected bytes'],
             'unknown content type' => ['AQEBAAsBAXQA', 'unknown content type'],
-            'a number of 8 bytes' => ['gICAgICAgIABAA==', 'too large'],
+            'a number of 9 bytes' => ['gICAgICAgIABAA==', 'outside the safe integer range'],
         ];
     }
 
@@ -88,5 +88,81 @@ final class YjsUpdateTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
+    }
+
+    /**
+     * An update whose only client has the id $client (hex varUint bytes) and no structs.
+     */
+    private function withClient(string $client): string
+    {
+        return (string) hex2bin('0100' . $client . '00' . '00');
+    }
+
+    /**
+     * An update with one item holding one "any" integer (hex varInt bytes) in the root type "t".
+     */
+    private function withInteger(string $int): string
+    {
+        return (string) hex2bin('01010100' . '08' . '01' . '0174' . '01' . '7d' . $int . '00');
+    }
+
+    /**
+     * @return array<string, array{string, string|null}> hex bytes as lib0 writes or reads them, expected error or null
+     */
+    public static function unsignedNumbers(): array
+    {
+        return [
+            'zero' => ['00', null],
+            '127, one byte' => ['7f', null],
+            '128, two bytes' => ['8001', null],
+            'the largest safe integer, 2^53 - 1' => ['ffffffffffffff0f', null],
+            '2^53: lib0 reads it, but without its last bit' => ['8080808080808010', 'outside the safe integer range'],
+            '2^56 - 1, what the old check allowed' => ['ffffffffffffff7f', 'outside the safe integer range'],
+            'a ninth byte' => ['ffffffffffffffff01', 'outside the safe integer range'],
+            'overlong zero' => ['8000', 'overlong'],
+            'overlong 1' => ['818000', 'overlong'],
+        ];
+    }
+
+    #[DataProvider('unsignedNumbers')]
+    public function testUnsignedNumbersStayWithinTheSafeIntegerRange(string $hex, ?string $error): void
+    {
+        if ($error !== null) {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage($error);
+        }
+        YjsUpdate::check($this->withClient($hex));
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * @return array<string, array{string, string|null}>
+     */
+    public static function signedNumbers(): array
+    {
+        return [
+            'zero' => ['00', null],
+            'negative zero (lib0 writes -0 like that)' => ['40', null],
+            'minus one' => ['41', null],
+            '64, two bytes' => ['8001', null],
+            'the largest safe integer, 2^53 - 1' => ['bfffffffffffff1f', null],
+            'the smallest safe integer, -(2^53 - 1)' => ['ffffffffffffff1f', null],
+            '2^53' => ['8080808080808020', 'outside the safe integer range'],
+            '-(2^53)' => ['c080808080808020', 'outside the safe integer range'],
+            'a ninth byte' => ['bfffffffffffffff01', 'outside the safe integer range'],
+            'overlong zero' => ['8000', 'overlong'],
+            'overlong -1' => ['c18000', 'overlong'],
+        ];
+    }
+
+    #[DataProvider('signedNumbers')]
+    public function testSignedNumbersStayWithinTheSafeIntegerRange(string $hex, ?string $error): void
+    {
+        if ($error !== null) {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage($error);
+        }
+        YjsUpdate::check($this->withInteger($hex));
+        $this->addToAssertionCount(1);
     }
 }
