@@ -1,8 +1,10 @@
 // Load test for a running phPad. Simulated people behave like the browser: each keeps a real Yjs
 // document and an SSE connection, puts the cursor somewhere and types a burst there (one POST per
-// 100 ms batch, keystrokes as steps). Like the editor, it sends a cursor (awareness) update only when
+// batch, 100 ms like the browser's SEND_DELAY or BATCH_MS, keystrokes as steps). Like the editor, it sends a cursor (awareness) update only when
 // the cursor moved: typing keeps the cursor's relative position, so a burst costs one cursor update.
-// Measured per stage: POST latency, the time until a keystroke reaches every other participant,
+// Measured per stage: POST latency, the time from sending a batch until every other participant has
+// it ("deliv"), the same from the batch's first keystroke ("key": what people see, since the editor
+// replays a batch with its typing rhythm, every keystroke of it appears that late),
 // errors, and whether all documents end equal (live, and after a catch-up like the browser's).
 //
 //   PHPAD_URL=https://pads.example.com PHPAD_PASSWORD=… [PHPAD_ADMIN_PASSWORD=…] node dev/loadtest.mjs [stages]
@@ -32,6 +34,7 @@ if (!PASSWORD) {
 
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
 const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
+const BATCH_MS = Number(process.env.BATCH_MS || 100);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now();
 
@@ -165,7 +168,7 @@ class Person {
                 : batch.map((p) => ({ t: Math.round(p.at - first), u: b64(p.update) }));
         const sentAt = now();
         const data = await this.post(`/api/pads/${this.padId}/updates`, { steps }, 'update');
-        if (data) this.stage.sent.set(`${this.clientId}:${data.seq}`, sentAt);
+        if (data) this.stage.sent.set(`${this.clientId}:${data.seq}`, { sentAt, firstKeyAt: first });
         else this.pending = batch.concat(this.pending); // like the browser: keep the edits and send them again
         // like the browser: if the cursor moved, an awareness update follows, at most every 250 ms
         if (this.cursorMoved && now() - (this.awarenessAt ?? 0) >= 250) {
@@ -185,7 +188,7 @@ class Person {
         return pos;
     }
 
-    /** Bursts of typing (about 8 characters per second) at one place, with pauses; one POST per 100 ms batch. */
+    /** Bursts of typing (about 8 characters per second) at one place, with pauses; one POST per batch (BATCH_MS). */
     async type() {
         await sleep(Math.random() * 2000);
         while (this.running) {
@@ -195,7 +198,7 @@ class Person {
                 pos = Math.min(pos, this.text.length); // others may have deleted around us (they only insert here)
                 this.text.insert(pos++, 'abcdefghij'[i % 10]);
                 await sleep(80 + Math.random() * 90);
-                if (now() - (this.lastFlush ?? 0) >= 100) {
+                if (now() - (this.lastFlush ?? 0) >= BATCH_MS) {
                     this.lastFlush = now();
                     await this.flush();
                 }
@@ -287,6 +290,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         seconds,
         stage,
         delivery: deliveryStats(stage),
+        keystroke: deliveryStats(stage, 'firstKeyAt'),
         diverged,
         divergedAfterCatchUp,
         aborted,
@@ -294,12 +298,12 @@ async function runStage({ people, pads }, auth, createdPads) {
     };
 }
 
-/** Time from sending a batch until another participant applied it (one value per receiver). */
-function deliveryStats(stage) {
+/** Time from sending a batch (or from its first keystroke) until another participant applied it (one value per receiver). */
+function deliveryStats(stage, from = 'sentAt') {
     const stats = new Stats();
     for (const r of stage.received) {
-        const sentAt = stage.sent.get(r.key);
-        if (sentAt !== undefined) stats.add(r.at - sentAt);
+        const sent = stage.sent.get(r.key);
+        if (sent !== undefined) stats.add(r.at - sent[from]);
     }
     return stats;
 }
@@ -327,6 +331,9 @@ async function main() {
                 'deliv p50': ms(r.delivery.pct(50)),
                 'deliv p95': ms(r.delivery.pct(95)),
                 'deliv p99': ms(r.delivery.pct(99)),
+                'key p50': ms(r.keystroke.pct(50)),
+                'key p95': ms(r.keystroke.pct(95)),
+                'key p99': ms(r.keystroke.pct(99)),
                 errors: r.stage.errors.length,
                 '503 busy': r.stage.busy,
                 '429 awareness': r.stage.limited.awareness,
