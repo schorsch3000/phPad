@@ -10,14 +10,32 @@ import { joinDialog } from './join.js';
 
 export function homeView(root, me) {
     const list = h('ul', { class: 'recent' });
+    // pads the server no longer has (deleted by an admin, or from another server); null until asked
+    let missing = null;
+    const removeMissing = h(
+        'button',
+        {
+            class: 'btn small',
+            hidden: true,
+            onclick: () => {
+                for (const id of missing) forgetPad(id);
+                missing = new Set();
+                renderList();
+            },
+        },
+        'Remove missing pads',
+    );
 
     function renderList() {
         const recent = getRecent();
+        const gone = recent.filter((pad) => missing?.has(pad.id)).length;
+        removeMissing.hidden = gone === 0;
+        removeMissing.textContent = gone === 1 ? 'Remove 1 missing pad' : `Remove ${gone} missing pads`;
         list.replaceChildren(
             ...recent.map((pad) =>
                 h(
                     'li',
-                    {},
+                    { class: missing?.has(pad.id) ? 'missing' : undefined },
                     h(
                         'a',
                         {
@@ -28,6 +46,7 @@ export function homeView(root, me) {
                             },
                         },
                         h('span', { class: 'recent-title' }, pad.title || 'Untitled'),
+                        missing?.has(pad.id) && h('span', { class: 'recent-missing' }, 'no longer exists'),
                         h('span', { class: 'recent-time' }, formatTime(Math.round(pad.at / 1000))),
                     ),
                     h(
@@ -50,6 +69,20 @@ export function homeView(root, me) {
             list.append(
                 h('li', { class: 'muted empty' }, 'Pads you open appear here. Only this browser remembers them.'),
             );
+    }
+
+    /** Asks the server which pads of the list still exist; offline or not allowed: no marks. */
+    async function checkMissing() {
+        const ids = getRecent().map((pad) => pad.id);
+        if (ids.length === 0) return;
+        try {
+            const { ids: found } = await api(`/api/pads?ids=${ids.join(',')}`);
+            const exists = new Set(found);
+            missing = new Set(ids.filter((id) => !exists.has(id)));
+            renderList();
+        } catch {
+            // the list stays unmarked
+        }
     }
 
     async function createPad() {
@@ -111,11 +144,12 @@ export function homeView(root, me) {
                         'Markdown guide',
                     ),
                 ),
-                h('h2', {}, 'Recently opened'),
+                h('div', { class: 'recent-head' }, h('h2', {}, 'Recently opened'), me.can_read && removeMissing),
                 me.can_read ? list : h('p', { class: 'muted' }, 'This server is private. Log in to open pads.'),
             ),
         ),
     );
     renderList();
+    if (me.can_read) checkMissing();
     return () => {};
 }

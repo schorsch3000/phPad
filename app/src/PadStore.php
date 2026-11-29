@@ -43,6 +43,23 @@ final readonly class PadStore
     }
 
     /**
+     * Which of these pads still exist (for the start page's recent list).
+     *
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function existing(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn(string $id): bool => (bool) preg_match(self::ID_PATTERN, $id))));
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare('SELECT id FROM pads WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $stmt->execute($ids);
+        return array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
      * Everything a client needs to build the current document:
      * the newest checkpoint (if any) and all updates after it. With $after, only what is newer than that sequence number.
      *

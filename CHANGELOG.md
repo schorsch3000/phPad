@@ -20,6 +20,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 
 - Open tabs give the server back edits it lost (after a crash or power cut): after a reconnect, a tab compares its document with the server's and sends what is missing.
 - A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
+- The start page marks recently opened pads that no longer exist on the server, with a button that removes them from the list.
 - `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
 - Documentation restructured: a short README, everything else by topic in [docs/](docs/README.md).
 

@@ -39,6 +39,16 @@ final class PadStoreTest extends TestCase
         self::assertSame(2, $this->countRows('SELECT version FROM schema_version'));
     }
 
+    public function testExistingReturnsOnlyPadsThatExist(): void
+    {
+        $a = $this->pads->create(self::NOW);
+        $b = $this->pads->create(self::NOW);
+        $this->pads->delete($b);
+        $found = $this->pads->existing([$a, $b, $a, 'AAAAAAAAAAAAAAAAAAAAAA', 'not-a-valid-id', '']);
+        self::assertSame([$a], $found);
+        self::assertSame([], $this->pads->existing([]));
+    }
+
     public function testLoadReturnsCheckpointPlusLaterUpdates(): void
     {
         $id = $this->pads->create(self::NOW);

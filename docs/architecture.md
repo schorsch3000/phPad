@@ -75,6 +75,7 @@ Any request with the header `X-Phpad-Flush` first writes back the write buffer (
 Pads:
 
 - `POST /api/pads` (write) — creates a pad and returns its id.
+- `GET /api/pads?ids={id},{id},…` (read) — which of these pads (at most 100) exist, for the start page's recent list. IDs cannot be guessed, so this reveals nothing a request per pad would not.
 - `GET /api/pads/{id}[?after={seq}]` (read) — returns the title, the newest checkpoint state and the updates after it, base64-encoded.
 - `POST /api/pads/{id}/updates` (write) — body: `{steps: [{t, u}]}`, 1–100 Yjs updates (base64) with ms offsets 0–5000. Stores each as its own update, then publishes `{type:"update", seq, steps, client}` (`seq` of the last step).
 - `POST /api/pads/{id}/awareness` (read) — cursor and presence. Published only, never stored. Rate-limited.

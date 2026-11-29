@@ -67,3 +67,36 @@ test('a pad that does not exist (deleted earlier, or a wrong link) says so inste
     await expect(user.page.getByText('This pad does not exist')).toBeVisible();
     await expect(user.page.getByText('Offline, retrying')).toHaveCount(0);
 });
+
+test('the start page marks pads that no longer exist and removes them on request', async ({ browser }) => {
+    const user = await newUser(browser, 'User');
+    await login(user.page, 'user');
+    const keep = await createPad(user.page);
+    await typeInEditor(user.page, '# Stays');
+    const doomed = await createPad(user.page);
+    await typeInEditor(user.page, '# Goes away');
+    await user.page.goto('/');
+    await expect(user.page.locator('.recent li')).toHaveCount(2);
+    await expect(user.page.locator('.recent .missing')).toHaveCount(0);
+    await expect(user.page.getByRole('button', { name: /missing pad/ })).toBeHidden();
+
+    const admin = await newUser(browser, 'Admin');
+    await login(admin.page, 'admin');
+    const status = await admin.page.evaluate(async (p) => {
+        const me = await (await fetch('/api/me')).json();
+        return (
+            await fetch(`/api${p.replace('/p/', '/pads/')}`, { method: 'DELETE', headers: { 'X-CSRF-Token': me.csrf } })
+        ).status;
+    }, doomed);
+    expect(status).toBe(200);
+
+    await user.page.reload();
+    const gone = user.page.locator('.recent li.missing');
+    await expect(gone).toContainText('Goes away');
+    await expect(gone).toContainText('no longer exists');
+    await user.page.getByRole('button', { name: 'Remove 1 missing pad' }).click();
+    await expect(user.page.locator('.recent li')).toHaveCount(1);
+    await expect(user.page.locator('.recent li')).toContainText('Stays');
+    await expect(user.page.getByRole('button', { name: /missing pad/ })).toBeHidden();
+    expect(keep).not.toBe(doomed);
+});

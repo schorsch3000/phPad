@@ -548,8 +548,17 @@ input {
     align-items: flex-start;
     gap: 16px;
 }
-.home-main h2 {
+.recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 34px;
     margin: 32px 0 0;
+}
+.home-main h2 {
+    margin: 0;
     font-size: 14px;
     font-weight: 600;
     color: var(--muted);
@@ -573,7 +582,6 @@ input {
     flex: 1;
     min-width: 0;
     display: flex;
-    justify-content: space-between;
     gap: 16px;
     padding: 12px 4px;
     color: var(--text);
@@ -588,7 +596,17 @@ input {
     white-space: nowrap;
     font-weight: 500;
 }
+.recent-missing {
+    color: var(--warn);
+    white-space: nowrap;
+    font-size: 13px;
+}
+.recent li.missing .recent-title {
+    color: var(--muted);
+    text-decoration: line-through;
+}
 .recent-time {
+    margin-left: auto;
     color: var(--muted);
     white-space: nowrap;
     font-size: 13px;

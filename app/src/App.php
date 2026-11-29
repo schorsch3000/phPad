@@ -181,6 +181,7 @@ final readonly class App
             ['POST', '#^/api/login$#', fn(array $m): never => $this->login()],
             ['POST', '#^/api/logout$#', fn(array $m): never => $this->logout()],
             ['POST', '#^/api/pads$#', fn(array $m): never => $this->createPad()],
+            ['GET', '#^/api/pads$#', fn(array $m): never => $this->existingPads()],
             ['GET', "#^/api/pads/$id\$#", fn(array $m): never => $this->loadPad($m[0])],
             ['DELETE', "#^/api/pads/$id\$#", fn(array $m): never => $this->deletePad($m[0])],
             ['POST', "#^/api/pads/$id/updates\$#", fn(array $m): never => $this->postUpdate($m[0])],
@@ -372,6 +373,19 @@ final readonly class App
         $this->requireWrite();
         $this->rateLimit('create', 60, 3600);
         Http::json(['id' => $this->pads->create($this->now)], 201);
+    }
+
+    /**
+     * GET /api/pads?ids=a,b,c: which of them exist. IDs cannot be guessed, so this reveals nothing new.
+     */
+    private function existingPads(): never
+    {
+        $this->requireRead();
+        $ids = explode(',', (string) filter_input(INPUT_GET, 'ids'));
+        if (count($ids) > 100) {
+            throw new HttpError(400, 'At most 100 ids');
+        }
+        Http::json(['ids' => $this->pads->existing($ids)]);
     }
 
     private function loadPad(string $id): never
