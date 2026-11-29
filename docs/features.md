@@ -61,7 +61,7 @@ How phPad's features work, for developers. What users can type is in [Writing](w
 - Modern but simple, not fancy: clean typography, plenty of whitespace, few colors, no heavy animations or UI framework.
 - Fonts: Fira Sans for the UI and rendered text, Fira Code (with its ligatures) for the editor and code. Both are self-hosted from the build (Fontsource packages), so no requests go to font services.
 - Accent color from the PHP logo palette (`#474A8A`, `#787CB5`, `#B0B3D6`), used sparingly: primary buttons, links, focus ring, the active view button, text selection, info boxes, the "ph" in the logo, the favicon and a 3 px line at the top of the header. Light mode uses `#474A8A` (white text on buttons), dark mode `#B0B3D6` (dark text on buttons); `#787CB5` is the top line and selection.
-- Dark mode follows the system setting (`prefers-color-scheme`). There is no manual toggle. All colors are CSS variables with a light and a dark set. The presentation stage is always dark; the slide itself follows the theme.
+- Dark mode follows the system setting (`prefers-color-scheme`) unless the person chose Light or Dark under "Theme" in the status bar (stored per browser in `localStorage`, applied as `<html data-theme>` before anything renders). All colors are CSS variables with a light and a dark set; each dark block in `style.css` exists twice, once under the media query (`:root:not([data-theme='light'])`) and once for the choice (`:root[data-theme='dark']`), both only for screens, so printing stays light. Diagrams are drawn in the mode's colors and drawn again on the `themechange` event (`frontend/src/theme.js`). The presentation stage is always dark; the slide itself follows the theme.
 
 ## Presentations
 

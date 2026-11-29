@@ -193,6 +193,7 @@ export function presentView(root, me, padId, pid) {
         e.preventDefault();
     }
     document.addEventListener('keydown', onKey);
+    window.addEventListener('themechange', renderSlide); // diagrams are drawn in the mode's colors
 
     // pad content, live
     sync.text.observe(() => {
@@ -322,6 +323,7 @@ export function presentView(root, me, padId, pid) {
         clearTimeout(idleTimer);
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         document.removeEventListener('keydown', onKey);
+        window.removeEventListener('themechange', renderSlide);
         timers.forEach(clearInterval);
         events?.close();
         sync.disconnect();

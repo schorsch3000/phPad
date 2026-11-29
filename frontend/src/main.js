@@ -7,12 +7,14 @@ import '@fontsource/fira-sans/700.css';
 import '@fontsource-variable/fira-code/wght.css';
 import './style.css';
 import { loadMe } from './api.js';
-import { applyCodeTheme } from './theme.js';
+import { applyCodeTheme, applyColorMode } from './theme.js';
 import { watchVersion } from './version.js';
 import { h } from './dom.js';
 import { homeView } from './views/home.js';
 import { joinDialog } from './views/join.js';
 import { routePath } from './titlehash.js';
+
+applyColorMode(); // first thing: a chosen light or dark mode should not flash in the other one
 
 const app = document.getElementById('app');
 

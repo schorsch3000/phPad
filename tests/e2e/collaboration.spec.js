@@ -771,3 +771,27 @@ test('downloads: Markdown, a standalone web page, and printing only the pad', as
     await alice.page.getByRole('menuitem', { name: 'Print or save as PDF' }).click();
     await expect.poll(() => alice.page.evaluate(() => window.printed)).toContain('Trip plan');
 });
+
+test('light or dark: follows the system unless chosen, the choice is remembered', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await alice.page.emulateMedia({ colorScheme: 'light' });
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const background = () => alice.page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const light = await background();
+
+    await alice.page.getByLabel('Theme').selectOption('dark');
+    await expect.poll(background).not.toBe(light);
+    const dark = await background();
+    await alice.page.reload();
+    await expect.poll(background).toBe(dark); // remembered in this browser
+
+    // "System" follows the system again, also when it changes
+    await alice.page.getByLabel('Theme').selectOption('');
+    await expect.poll(background).toBe(light);
+    await alice.page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(background).toBe(dark);
+    // and "Light" wins over a dark system
+    await alice.page.getByLabel('Theme').selectOption('light');
+    await expect.poll(background).toBe(light);
+});

@@ -100,3 +100,13 @@ export function getCodeTheme() {
 export function setCodeTheme(theme) {
     write('phpad.codeTheme', theme);
 }
+
+/** Light or dark: 'light', 'dark', or '' to follow the system. */
+export function getColorMode() {
+    const mode = read('phpad.colorMode', '');
+    return mode === 'light' || mode === 'dark' ? mode : '';
+}
+
+export function setColorMode(mode) {
+    write('phpad.colorMode', mode);
+}

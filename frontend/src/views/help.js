@@ -9,7 +9,7 @@ import { getView, setView } from '../local.js';
 import { renderInto } from '../markdown.js';
 import { navigate } from '../router.js';
 import { coupleScrolling } from '../scrollsync.js';
-import { codeThemePicker } from '../theme.js';
+import { codeThemePicker, colorModePicker } from '../theme.js';
 import guide from '../help.md';
 
 export function helpView(root) {
@@ -69,6 +69,7 @@ export function helpView(root) {
                 { class: 'pad-foot' },
                 h('span', {}, 'Read-only example: open a pad to try things out'),
                 h('span', { class: 'push' }),
+                colorModePicker(),
                 codeThemePicker(),
             ),
         ),
@@ -83,12 +84,16 @@ export function helpView(root) {
         },
     );
     renderInto(preview, guide, { copyButtons: true });
+    // diagrams are drawn in the colors of the mode: draw them again when it changes
+    const redraw = () => renderInto(preview, guide, { copyButtons: true });
+    window.addEventListener('themechange', redraw);
     const scrolling = coupleScrolling(editor, previewPane, () => main.dataset.view === 'split');
     applyView(getView());
     scrolling.sync();
     document.title = 'Markdown guide · phPad';
 
     return () => {
+        window.removeEventListener('themechange', redraw);
         scrolling.dispose();
         editor.destroy();
         awareness.destroy();

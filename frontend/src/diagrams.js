@@ -8,6 +8,7 @@
 // the sanitizer.
 
 import DOMPurify from 'dompurify';
+import { isDark } from './theme.js';
 
 export const DIAGRAM_LANGUAGES = { mermaid: 'mermaid', graphviz: 'graphviz', dot: 'graphviz' };
 
@@ -23,7 +24,7 @@ let mermaidQueue = Promise.resolve(); // Mermaid draws in a hidden element of th
 let vizLoad = null;
 let mermaidId = 0;
 
-const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const dark = isDark;
 
 // Series colors for pie, bar and line charts, in a fixed order: eight hues checked for colorblind
 // separation and contrast, each stepped for its background (light: white, dark: phPad's #18181b).

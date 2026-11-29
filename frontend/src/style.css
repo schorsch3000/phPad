@@ -41,9 +41,55 @@
     --mono: 'Fira Code Variable', 'Fira Code', ui-monospace, Menlo, Consolas, monospace;
     color-scheme: light dark;
 }
+:root[data-theme='light'] {
+    color-scheme: light;
+}
+:root[data-theme='dark'] {
+    color-scheme: dark;
+}
 
+/* dark: by the system setting unless light was chosen, or chosen (theme.js); only on screens, print stays light */
 @media screen and (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme='light']) {
+        --bg: #18181b;
+        --surface: #1c1c1f;
+        --subtle: #27272a;
+        --page: #0f0f11;
+        --text: #fafafa;
+        --text-2: #d4d4d8;
+        --muted: #a1a1aa;
+        --faint: #71717a;
+        --border: #3f3f46;
+        --border-strong: #52525b;
+        --btn-bg: #fafafa;
+        --btn-fg: #18181b;
+        --accent: #b0b3d6;
+        --accent-bg: #b0b3d6;
+        --accent-fg: #18181b;
+        --accent-line: #787cb5;
+        --link: var(--accent);
+        --danger: #f87171;
+        --ok: #4ade80;
+        --warn: #fbbf24;
+        --gone: #c98bb9; /* #793862 lightened: too dark on a dark background */
+        --active-line: rgba(255, 255, 255, 0.04);
+        --selection: rgba(120, 124, 181, 0.38);
+        --code-bg: #27272a;
+        --code-fg: #fdba74;
+        --mark-bg: #854d0e;
+        --callout-info: #b0b3d6;
+        --callout-success: #4ade80;
+        --callout-warning: #fbbf24;
+        --callout-danger: #f87171;
+        --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+        --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+        --slide-bg: #27272a;
+        --slide-fg: #fafafa;
+        --stage: #09090b;
+    }
+}
+@media screen {
+    :root[data-theme='dark'] {
         --bg: #18181b;
         --surface: #1c1c1f;
         --subtle: #27272a;
@@ -152,8 +198,8 @@
     --tok-attr: #076678;
 }
 @media screen and (prefers-color-scheme: dark) {
-    :root,
-    :root[data-code-theme='dracula'] {
+    :root:not([data-theme='light']),
+    :root:not([data-theme='light'])[data-code-theme='dracula'] {
         --tok-keyword: #ff79c6;
         --tok-string: #f1fa8c;
         --tok-comment: #8a95c2;
@@ -162,7 +208,7 @@
         --tok-type: #8be9fd;
         --tok-attr: #ffb86c;
     }
-    :root[data-code-theme='github'] {
+    :root:not([data-theme='light'])[data-code-theme='github'] {
         --tok-keyword: #ff7b72;
         --tok-string: #a5d6ff;
         --tok-comment: #8b949e;
@@ -171,7 +217,7 @@
         --tok-type: #ffa657;
         --tok-attr: #79c0ff;
     }
-    :root[data-code-theme='one'] {
+    :root:not([data-theme='light'])[data-code-theme='one'] {
         --tok-keyword: #c678dd;
         --tok-string: #98c379;
         --tok-comment: #7f848e;
@@ -180,7 +226,7 @@
         --tok-type: #e5c07b;
         --tok-attr: #d19a66;
     }
-    :root[data-code-theme='solarized'] {
+    :root:not([data-theme='light'])[data-code-theme='solarized'] {
         --tok-keyword: #9ab000;
         --tok-string: #2fb8ad;
         --tok-comment: #7b8f94;
@@ -189,7 +235,7 @@
         --tok-type: #cfa000;
         --tok-attr: #e5622a;
     }
-    :root[data-code-theme='nord'] {
+    :root:not([data-theme='light'])[data-code-theme='nord'] {
         --tok-keyword: #81a1c1;
         --tok-string: #a3be8c;
         --tok-comment: #7b88a1;
@@ -198,7 +244,7 @@
         --tok-type: #8fbcbb;
         --tok-attr: #d08770;
     }
-    :root[data-code-theme='monokai'] {
+    :root:not([data-theme='light'])[data-code-theme='monokai'] {
         --tok-keyword: #f92672;
         --tok-string: #e6db74;
         --tok-comment: #908b75;
@@ -207,7 +253,73 @@
         --tok-type: #66d9ef;
         --tok-attr: #fd971f;
     }
-    :root[data-code-theme='gruvbox'] {
+    :root:not([data-theme='light'])[data-code-theme='gruvbox'] {
+        --tok-keyword: #fb4934;
+        --tok-string: #b8bb26;
+        --tok-comment: #a89984;
+        --tok-number: #d3869b;
+        --tok-function: #8ec07c;
+        --tok-type: #fabd2f;
+        --tok-attr: #83a598;
+    }
+}
+@media screen {
+    :root[data-theme='dark'],
+    :root[data-theme='dark'][data-code-theme='dracula'] {
+        --tok-keyword: #ff79c6;
+        --tok-string: #f1fa8c;
+        --tok-comment: #8a95c2;
+        --tok-number: #bd93f9;
+        --tok-function: #50fa7b;
+        --tok-type: #8be9fd;
+        --tok-attr: #ffb86c;
+    }
+    :root[data-theme='dark'][data-code-theme='github'] {
+        --tok-keyword: #ff7b72;
+        --tok-string: #a5d6ff;
+        --tok-comment: #8b949e;
+        --tok-number: #79c0ff;
+        --tok-function: #d2a8ff;
+        --tok-type: #ffa657;
+        --tok-attr: #79c0ff;
+    }
+    :root[data-theme='dark'][data-code-theme='one'] {
+        --tok-keyword: #c678dd;
+        --tok-string: #98c379;
+        --tok-comment: #7f848e;
+        --tok-number: #d19a66;
+        --tok-function: #61afef;
+        --tok-type: #e5c07b;
+        --tok-attr: #d19a66;
+    }
+    :root[data-theme='dark'][data-code-theme='solarized'] {
+        --tok-keyword: #9ab000;
+        --tok-string: #2fb8ad;
+        --tok-comment: #7b8f94;
+        --tok-number: #e8559b;
+        --tok-function: #3b9be0;
+        --tok-type: #cfa000;
+        --tok-attr: #e5622a;
+    }
+    :root[data-theme='dark'][data-code-theme='nord'] {
+        --tok-keyword: #81a1c1;
+        --tok-string: #a3be8c;
+        --tok-comment: #7b88a1;
+        --tok-number: #b48ead;
+        --tok-function: #88c0d0;
+        --tok-type: #8fbcbb;
+        --tok-attr: #d08770;
+    }
+    :root[data-theme='dark'][data-code-theme='monokai'] {
+        --tok-keyword: #f92672;
+        --tok-string: #e6db74;
+        --tok-comment: #908b75;
+        --tok-number: #ae81ff;
+        --tok-function: #a6e22e;
+        --tok-type: #66d9ef;
+        --tok-attr: #fd971f;
+    }
+    :root[data-theme='dark'][data-code-theme='gruvbox'] {
         --tok-keyword: #fb4934;
         --tok-string: #b8bb26;
         --tok-comment: #a89984;

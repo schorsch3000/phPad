@@ -11,7 +11,7 @@ import { formatMarkdown, textEdits } from '../format.js';
 import { renderInto } from '../markdown.js';
 import { coupleScrolling } from '../scrollsync.js';
 import { PadSync } from '../sync.js';
-import { codeThemePicker } from '../theme.js';
+import { codeThemePicker, colorModePicker } from '../theme.js';
 import { showTitleInUrl, titleOf } from '../titlehash.js';
 import { setBusyCheck } from '../version.js';
 import { adminPadsDialog, deletePad } from './admin.js';
@@ -194,6 +194,7 @@ export function padView(root, me, padId) {
             onlineEl,
             h('span', {}, ACCESS_LABEL[me.access] + (canWrite ? '' : ' · read only')),
             checkpointEl,
+            colorModePicker(),
             codeThemePicker(),
         );
 
@@ -237,6 +238,9 @@ export function padView(root, me, padId) {
                 scrolling?.sync();
             }
         }
+        // diagrams are drawn in the colors of the mode: draw them again when it changes
+        window.addEventListener('themechange', renderPreview);
+        timers.push(() => window.removeEventListener('themechange', renderPreview));
         sync.text.observe(() => {
             if (!previewTimer) previewTimer = setTimeout(renderPreview, 150);
             const title = titleOf(sync.text.toString());

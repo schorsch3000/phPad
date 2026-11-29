@@ -1,8 +1,45 @@
-// Code color schemes. The CSS for each lives in style.css under [data-code-theme]; the names must
-// match Config::CODE_THEMES on the server. The user's own choice wins over the server default.
+// Light or dark mode, and code color schemes. Dark mode follows the system unless the user chose one
+// (<html data-theme="light|dark">, style.css). Code schemes live in style.css under [data-code-theme];
+// the names must match Config::CODE_THEMES on the server. The user's own choice wins over the server default.
 
 import { h } from './dom.js';
-import { getCodeTheme, setCodeTheme } from './local.js';
+import { getCodeTheme, getColorMode, setCodeTheme, setColorMode } from './local.js';
+
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+/** Whether the page shows dark colors now (drawings that are not CSS, like diagrams, ask this). */
+export function isDark() {
+    const mode = document.documentElement.dataset.theme;
+    return mode ? mode === 'dark' : systemDark.matches;
+}
+
+/** Applies the user's light/dark choice; views listen to "themechange" to redraw what CSS cannot recolor. */
+export function applyColorMode() {
+    const mode = getColorMode();
+    if (mode) document.documentElement.dataset.theme = mode;
+    else delete document.documentElement.dataset.theme;
+    window.dispatchEvent(new Event('themechange'));
+}
+systemDark.addEventListener('change', () => {
+    if (!getColorMode()) window.dispatchEvent(new Event('themechange'));
+});
+
+/** "Theme" select in the status bar: follow the system, or always light or dark. */
+export function colorModePicker() {
+    const select = h(
+        'select',
+        { id: 'color-mode', class: 'mini-select' },
+        h('option', { value: '' }, 'System'),
+        h('option', { value: 'light' }, 'Light'),
+        h('option', { value: 'dark' }, 'Dark'),
+    );
+    select.value = getColorMode();
+    select.addEventListener('change', () => {
+        setColorMode(select.value);
+        applyColorMode();
+    });
+    return h('label', { class: 'mini-field', for: 'color-mode' }, 'Theme', select);
+}
 
 export const CODE_THEMES = {
     dracula: 'Dracula',
