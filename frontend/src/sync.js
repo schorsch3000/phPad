@@ -10,6 +10,21 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import { api, clientId, fromBase64, toBase64 } from './api.js';
 
 const REMOTE = 'remote';
+
+/**
+ * Applies an update from the server; one that Yjs cannot apply is skipped (and logged) instead of
+ * breaking the load or the live view. The server refuses malformed updates (app/src/YjsUpdate.php), but
+ * a well-formed update can still be one Yjs rejects, and older data was never checked.
+ */
+function applySafely(doc, update, origin) {
+    try {
+        Y.applyUpdate(doc, update, origin);
+        return true;
+    } catch (err) {
+        console.warn('phPad: skipped an update Yjs could not apply', err);
+        return false;
+    }
+}
 const SEND_DELAY = 250; // ms to collect keystrokes into one POST, unless the server says otherwise (send_delay_ms)
 // Cursor updates are throttled, not debounced: while someone types they go out steadily, at most
 // every 250 ms, and always with the latest position (so a pause never leaves a stale cursor).
@@ -194,8 +209,8 @@ export class PadSync extends EventTarget {
         const server = new Y.Doc();
         try {
             const data = await api(`/api/pads/${this.padId}`);
-            if (data.checkpoint) Y.applyUpdate(server, fromBase64(data.checkpoint.state));
-            for (const u of data.updates) Y.applyUpdate(server, fromBase64(u.data));
+            if (data.checkpoint) applySafely(server, fromBase64(data.checkpoint.state));
+            for (const u of data.updates) applySafely(server, fromBase64(u.data));
             const missing = Y.encodeStateAsUpdate(this.doc, Y.encodeStateVector(server));
             // the difference always carries the whole delete set; it matters only if it changes the text
             const before = server.getText('md').toString();
@@ -212,11 +227,11 @@ export class PadSync extends EventTarget {
     applyLoad(data) {
         let seq = this.syncedSeq ?? 0;
         if (data.checkpoint) {
-            Y.applyUpdate(this.doc, fromBase64(data.checkpoint.state), REMOTE);
+            applySafely(this.doc, fromBase64(data.checkpoint.state), REMOTE);
             seq = Math.max(seq, data.checkpoint.upto_seq);
         }
         for (const u of data.updates) {
-            Y.applyUpdate(this.doc, fromBase64(u.data), REMOTE);
+            applySafely(this.doc, fromBase64(u.data), REMOTE);
             seq = Math.max(seq, u.seq);
         }
         this.syncedSeq = seq;
@@ -236,7 +251,11 @@ export class PadSync extends EventTarget {
             case 'awareness': {
                 if (msg.client === clientId) break;
                 const before = this.awareness.getStates().size;
-                awarenessProtocol.applyAwarenessUpdate(this.awareness, fromBase64(msg.data), REMOTE);
+                try {
+                    awarenessProtocol.applyAwarenessUpdate(this.awareness, fromBase64(msg.data), REMOTE);
+                } catch {
+                    break; // a broken cursor update: ignore it
+                }
                 // someone new: tell them who we are, so they see our cursor without waiting for the renewal
                 if (this.awareness.getStates().size > before) this.sendAwareness();
                 break;
@@ -268,8 +287,8 @@ export class PadSync extends EventTarget {
         for (const step of steps) {
             const update = fromBase64(step.u);
             const at = start + step.t;
-            if (at - now < 4) Y.applyUpdate(this.doc, update, REMOTE);
-            else setTimeout(() => Y.applyUpdate(this.doc, update, REMOTE), at - now);
+            if (at - now < 4) applySafely(this.doc, update, REMOTE);
+            else setTimeout(() => applySafely(this.doc, update, REMOTE), at - now);
         }
         this.replayEnd.set(client, start + steps[steps.length - 1].t);
     }

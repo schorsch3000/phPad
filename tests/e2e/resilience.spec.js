@@ -239,3 +239,45 @@ test('edits the server lost come back from the open tabs when they reconnect', a
     await bob.page.goto(path);
     await expect(editorText(bob.page)).toContainText('kept only by the open tab', { timeout: 15_000 });
 });
+
+test('malformed Yjs data is refused, and a bad stored update cannot keep a pad from loading', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    const path = await createPad(alice.page);
+    const id = path.split('/')[2];
+    await typeInEditor(alice.page, '# Still here');
+    await expect(alice.page.locator('.status')).toContainText('Synced');
+
+    // a cut-off update, a count of 4 billion (it hung Yjs), a broken cursor update, a broken version
+    const statuses = await alice.page.evaluate(async (pad) => {
+        const me = await (await fetch('/api/me')).json();
+        const post = async (url, body) =>
+            (
+                await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrf },
+                    body: JSON.stringify(body),
+                })
+            ).status;
+        return [
+            await post(`/api/pads/${pad}/updates`, { steps: [{ t: 0, u: 'AQHC' }] }),
+            await post(`/api/pads/${pad}/updates`, { steps: [{ t: 0, u: '/////w8=' }] }),
+            await post(`/api/pads/${pad}/awareness`, { data: 'BQc=' }),
+            await post(`/api/pads/${pad}/checkpoints`, { upto_seq: 0, state: 'AQHC', text: 'x', kind: 'auto' }),
+        ];
+    }, id);
+    expect(statuses).toEqual([400, 400, 400, 400]);
+
+    // older data was never checked: a stored update Yjs cannot apply is skipped, the rest loads
+    sql(
+        "INSERT INTO updates (seq, pad, data, created_at) VALUES ((SELECT seq + 1 FROM sqlite_sequence WHERE name = 'updates'), (SELECT num FROM pads WHERE id = ?), X'0101C2', 0)",
+        id,
+    );
+    const carol = await newUser(browser, 'Carol');
+    await login(carol.page, 'user');
+    await carol.page.goto(path);
+    await expect(editorText(carol.page)).toContainText('Still here');
+    await expect(carol.page.locator('.status')).toContainText('Synced');
+    await typeInEditor(carol.page, ' and editable');
+    await expect(editorText(alice.page)).toContainText('Still here and editable');
+});

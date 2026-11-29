@@ -48,6 +48,8 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 
 ### Fixed
 
+- Malformed Yjs updates are refused (400). Before, one request from anyone allowed to edit could make a pad impossible to open (it failed to load, or hung the browser tab). Browsers also skip a stored update that Yjs cannot apply, instead of failing to load the pad.
+
 - Checkpoint bounds were checked against all pads instead of the pad's own updates; an identical retry now returns the stored checkpoint.
 - Loading a pad reads checkpoint and updates consistently, so a checkpoint stored at the same moment cannot hide edits.
 - A failed publish to nchan is retried once, and open tabs catch up every 60 s, so a lost live message arrives within a minute.

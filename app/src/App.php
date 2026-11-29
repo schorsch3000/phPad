@@ -429,6 +429,7 @@ final readonly class App
                 throw new HttpError(400, 'Each step needs t: milliseconds from 0 to ' . self::MAX_STEP_OFFSET);
             }
             $bytes = Http::base64($step['u'] ?? null, 'u');
+            self::checkYjs($bytes, YjsUpdate::check(...));
             $updates[] = $bytes;
             $timeline[] = ['t' => $t, 'u' => base64_encode($bytes)];
             $inlineBytes += 4 * intdiv(strlen($bytes) + 2, 3);
@@ -450,6 +451,7 @@ final readonly class App
         // a typing browser sends up to 4 per second; 3000/min leaves room for ~12 people behind one IP
         $this->rateLimit('awareness', 3000, 60, sample: 10);
         $data = Http::base64(Http::jsonBody(self::MAX_AWARENESS_BYTES)['data'] ?? null, 'data');
+        self::checkYjs($data, YjsUpdate::checkAwareness(...));
         $this->publisher->publish($this->channel('pad', $id), ['type' => 'awareness', 'data' => base64_encode($data), 'client' => $this->clientId()]);
         Http::json(['ok' => true]);
     }
@@ -472,6 +474,21 @@ final readonly class App
         Http::json($this->pads->checkpoints($id));
     }
 
+    /**
+     * Every browser applies what is stored and published: a malformed update would break the pad for
+     * everyone who opens it later (see YjsUpdate), so it is refused here.
+     *
+     * @param \Closure(string): void $check
+     */
+    private static function checkYjs(string $bytes, \Closure $check): void
+    {
+        try {
+            $check($bytes);
+        } catch (\InvalidArgumentException $e) {
+            throw new HttpError(400, 'Malformed Yjs data: ' . $e->getMessage());
+        }
+    }
+
     private function postCheckpoint(string $id): never
     {
         $this->requireWrite();
@@ -484,6 +501,7 @@ final readonly class App
             throw new HttpError(400, 'Expected upto_seq (int), state (base64), text (string), kind (auto|restore)');
         }
         $state = Http::base64($body['state'] ?? null, 'state');
+        self::checkYjs($state, YjsUpdate::check(...));
         $checkpointId = $this->pads->addCheckpoint($id, $uptoSeq, $state, $text, $kind, $this->now, $this->config);
         $this->publisher->publish($this->channel('pad', $id), ['type' => 'checkpoint', 'id' => $checkpointId, 'title' => PadStore::titleOf($text)]);
         Http::json(['id' => $checkpointId], 201);
