@@ -14,6 +14,8 @@ import sub from 'markdown-it-sub';
 import sup from 'markdown-it-sup';
 import { checkboxes } from './checkboxes.js';
 import { DIAGRAM_LANGUAGES, renderDiagrams } from './diagrams.js';
+import { math, mathFence, renderMath } from './math.js';
+import 'katex/dist/katex.min.css'; // fonts load only when a formula needs them
 import { h, icon } from './dom.js';
 import { sourceLines } from './scrollsync.js';
 import { toc } from './toc.js';
@@ -38,6 +40,7 @@ md.renderer.rules.fence = (tokens, idx, _options, _env, slf) => {
     const token = tokens[idx];
     const { lang, start } = parseFenceInfo(token.info);
     const code = token.content;
+    if (lang === 'math') return mathFence(code, slf.renderAttrs(token));
     if (Object.hasOwn(DIAGRAM_LANGUAGES, lang)) {
         // drawn after rendering (diagrams.js); until then, and without JavaScript, the source shows
         return `<div class="diagram" data-diagram="${DIAGRAM_LANGUAGES[lang]}"${slf.renderAttrs(token)}><pre class="diagram-source">${md.utils.escapeHtml(code)}</pre></div>\n`;
@@ -67,6 +70,7 @@ md.use(footnote) // text[^1] ... [^1]: note
     .use(deflist) // term, then ": definition"
     .use(abbr) // *[HTML]: Hyper Text Markup Language
     .use(emoji) // :smile:
+    .use(math) // $inline$ and $$display$$, see math.js
     .use(checkboxes) // [ ] and [x] anywhere, see checkboxes.js
     .use(sourceLines) // data-line on blocks, for coupled scrolling
     .use(toc); // heading anchors, and [TOC] on a line of its own
@@ -125,6 +129,7 @@ export function renderInto(el, text, { onToggle, copyButtons = false } = {}) {
     el.innerHTML = renderMarkdown(text);
     el.querySelectorAll('details').forEach((d, i) => open[i] && (d.open = true));
     renderDiagrams(el);
+    renderMath(el);
     if (copyButtons) {
         for (const pre of el.querySelectorAll('pre.code-block')) pre.append(copyButton(pre.querySelector('code')));
     }

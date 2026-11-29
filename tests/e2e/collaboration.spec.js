@@ -702,3 +702,27 @@ test('diagrams: Mermaid and Graphviz blocks are drawn, errors are shown', async 
     expect(await preview.locator('.diagram script, .diagram foreignObject').count()).toBe(0);
     expect(errors.filter((e) => /Content Security Policy|wasm/i.test(e))).toEqual([]);
 });
+
+test('math: $inline$, $$display$$ and ```math are drawn with KaTeX; prices stay text', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const text =
+        'Euler: $e^{i\\pi}+1=0$, costs $5 and $10.\n\n$$\n\\sum_{i=1}^n i = \\frac{n(n+1)}{2}\n$$\n\n```math\na^2+b^2=c^2\n```\n\nBroken: $\\frac{1}{$ and $\\href{javascript:alert(1)}{x}$\n';
+    await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
+    const p = alice.page.locator('.preview-pane');
+    await expect(p.locator('.math .katex').first()).toBeVisible({ timeout: 15_000 });
+    await expect(p.locator('.math-display .katex-display')).toHaveCount(2);
+    await expect(p).toContainText('costs $5 and $10.');
+    // a TeX error shows the source in red instead of breaking the page; no javascript: link gets through
+    await expect(p.locator('.katex-error').first()).toBeVisible();
+    expect(await p.locator('a[href^="javascript"]').count()).toBe(0);
+    // the KaTeX fonts load
+    await expect
+        .poll(() =>
+            alice.page.evaluate(() =>
+                [...document.fonts].some((f) => f.family.includes('KaTeX') && f.status === 'loaded'),
+            ),
+        )
+        .toBe(true);
+});

@@ -21,6 +21,5 @@ Besides normal Markdown, pads support:
 | Abbreviations            | `*[HTML]: Hyper Text Markup Language`                                                                                                                                                                                                        |
 | Images                   | paste an image into the editor or use the image button in the toolbar (when uploads are on), or link one from another `https:` site                                                                                                          |
 | Slides                   | a line with only `---` starts a new slide                                                                                                                                                                                                    |
+| Math                     | `$e^{i\pi}+1=0$` inline, `$$ … $$` (on one line, or `$$` on lines of their own) or a ` ```math ` block for display; TeX, drawn with KaTeX                                                                                                    |
 | Diagrams                 | a code block marked ` ```mermaid ` ([Mermaid](https://mermaid.js.org/): flowcharts, sequence diagrams, pie, bar and line charts (`pie`, `xychart`), Gantt charts, …) or ` ```graphviz ` / ` ```dot ` ([Graphviz](https://graphviz.org/) DOT) |
-
-Math (KaTeX) is not supported.

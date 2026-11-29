@@ -41,7 +41,8 @@ const options = {
     chunkNames: 'chunks/[name]-[hash]',
     assetNames: 'fonts/[name]-[hash]',
     // .woff: fallbacks for old browsers in some font CSS; .md: the Markdown guide, bundled as a string
-    loader: { '.woff2': 'file', '.woff': 'file', '.md': 'text' },
+    // .ttf: KaTeX's oldest font fallbacks
+    loader: { '.woff2': 'file', '.woff': 'file', '.ttf': 'file', '.md': 'text' },
     metafile: true,
     minify: true,
     legalComments: 'none',

@@ -24,6 +24,8 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - A pad that does not exist (deleted, or a wrong link) says so, instead of showing "Offline, retrying" forever.
 - The start page marks recently opened pads that no longer exist on the server, with a button that removes them from the list.
 - `NCHAN_PUB_SOCKET`: publish to nchan over a Unix socket instead of TCP. Without it, a small Docker host's connection-tracking table could fill up under load and drop live updates. See [docs/installation.md](docs/installation.md).
+- Math: `$…$`, `$$…$$` and ` ```math ` blocks, drawn with KaTeX (loaded only when a pad has math).
+- `:::spoiler Title` blocks, collapsed until clicked.
 - Diagrams: ` ```mermaid ` and ` ```graphviz ` / ` ```dot ` code blocks are drawn (in the preview, presentations and history). Both libraries load only when a pad uses them.
 - A "Format" button (Shift+Alt+F) tidies a pad's Markdown with Prettier, as a normal edit that everyone sees and Ctrl+Z undoes.
 - Ctrl+A in the editor selects its text, not the whole page; a spinner in the tab title shows while someone else edits the pad.

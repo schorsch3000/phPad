@@ -101,6 +101,16 @@ plain text block
 
 Hover over a code block to copy it. The color scheme is selectable at the bottom right ("Code colors").
 
+## Math
+
+Formulas in TeX, drawn with [KaTeX](https://katex.org/): inline between single dollars, like $e^{i\pi} + 1 = 0$, or on their own between double dollars:
+
+$$
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+$$
+
+A code block marked `math` works too. Prices like $5 and $10 stay text: after the opening dollar comes no space, before the closing one neither. `\$` is always a dollar sign.
+
 ## Diagrams
 
 A code block marked `mermaid` draws a [Mermaid](https://mermaid.js.org/) diagram:
