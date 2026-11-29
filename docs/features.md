@@ -16,6 +16,7 @@ How phPad's features work, for developers. What users can type is in [Writing](w
 - A browser creates a checkpoint (plain text plus Yjs state) after about 1–2 minutes without typing, or every few minutes while people keep typing.
 - Raw updates older than the newest checkpoint are deleted (compaction).
 - Thinning of old checkpoints (configurable, `history.*`): keep all from the last 7 days, one per day for the last month, one per week for the last year, one per month after that.
+- The history drawer shows a version either rendered ("Version") or as the changes since then ("Changes since": a line diff to the current text, `−` removed and `+` added lines, 3 lines of context, longer unchanged stretches collapsed). The diff is the same longest-common-subsequence line diff the Format button uses (`diffLines()` in `frontend/src/format.js`).
 - Restore: the browser applies "current text to old text" as a normal edit, so everyone connected sees it live. The restore also creates a new checkpoint, so it can be undone.
 
 ## Image uploads

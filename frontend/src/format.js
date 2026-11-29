@@ -33,33 +33,7 @@ export function textEdits(before, after) {
     if (before === after) return [];
     const a = before.split('\n');
     const b = after.split('\n');
-    let head = 0;
-    while (head < a.length && head < b.length && a[head] === b[head]) head++;
-    let tail = 0;
-    while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail])
-        tail++;
-    const n = a.length - head - tail;
-    const m = b.length - head - tail;
-
-    // pairs of [line in a, line in b] that stay, by longest common subsequence of the middle part
-    const keep = [];
-    if (n > 0 && m > 0 && n * m <= MAX_DIFF_CELLS) {
-        const lcs = new Uint32Array((n + 1) * (m + 1));
-        for (let i = n - 1; i >= 0; i--)
-            for (let j = m - 1; j >= 0; j--)
-                lcs[i * (m + 1) + j] =
-                    a[head + i] === b[head + j]
-                        ? lcs[(i + 1) * (m + 1) + j + 1] + 1
-                        : Math.max(lcs[(i + 1) * (m + 1) + j], lcs[i * (m + 1) + j + 1]);
-        let i = 0;
-        let j = 0;
-        while (i < n && j < m) {
-            if (a[head + i] === b[head + j]) keep.push([head + i++, head + j++]);
-            else if (lcs[(i + 1) * (m + 1) + j] >= lcs[i * (m + 1) + j + 1]) i++;
-            else j++;
-        }
-    }
-    keep.push([a.length - tail, b.length - tail]); // the unchanged end closes the last block
+    const { head, keep } = matchLines(a, b);
 
     // offsets of the line starts in $before
     const starts = [0];
@@ -88,6 +62,61 @@ export function textEdits(before, after) {
 export function apply(text, edits) {
     for (const e of [...edits].reverse()) text = text.slice(0, e.from) + e.insert + text.slice(e.from + e.remove);
     return text;
+}
+
+/**
+ * The lines $a and $b have in common, as pairs [index in a, index in b] (longest common subsequence),
+ * after the common head; the last pair is the start of the common tail. Above MAX_DIFF_CELLS for the
+ * changed middle, that middle counts as completely changed.
+ */
+function matchLines(a, b) {
+    let head = 0;
+    while (head < a.length && head < b.length && a[head] === b[head]) head++;
+    let tail = 0;
+    while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail])
+        tail++;
+    const n = a.length - head - tail;
+    const m = b.length - head - tail;
+    const keep = [];
+    if (n > 0 && m > 0 && n * m <= MAX_DIFF_CELLS) {
+        const lcs = new Uint32Array((n + 1) * (m + 1));
+        for (let i = n - 1; i >= 0; i--)
+            for (let j = m - 1; j >= 0; j--)
+                lcs[i * (m + 1) + j] =
+                    a[head + i] === b[head + j]
+                        ? lcs[(i + 1) * (m + 1) + j + 1] + 1
+                        : Math.max(lcs[(i + 1) * (m + 1) + j], lcs[i * (m + 1) + j + 1]);
+        let i = 0;
+        let j = 0;
+        while (i < n && j < m) {
+            if (a[head + i] === b[head + j]) keep.push([head + i++, head + j++]);
+            else if (lcs[(i + 1) * (m + 1) + j] >= lcs[i * (m + 1) + j + 1]) i++;
+            else j++;
+        }
+    }
+    keep.push([a.length - tail, b.length - tail]); // the unchanged end closes the last block
+    return { head, tail, keep };
+}
+
+/**
+ * A line diff from $before to $after: [{type: 'same' | 'del' | 'add', text}], in order.
+ */
+export function diffLines(before, after) {
+    const a = before.split('\n');
+    const b = after.split('\n');
+    const { head, tail, keep } = matchLines(a, b);
+    const out = a.slice(0, head).map((text) => ({ type: 'same', text }));
+    let i = head;
+    let j = head;
+    for (const [ki, kj] of keep) {
+        while (i < ki) out.push({ type: 'del', text: a[i++] });
+        while (j < kj) out.push({ type: 'add', text: b[j++] });
+        if (ki < a.length - tail) out.push({ type: 'same', text: a[ki] });
+        i = ki + 1;
+        j = kj + 1;
+    }
+    for (const text of a.slice(a.length - tail)) out.push({ type: 'same', text });
+    return out;
 }
 
 /** One replacement, reduced to the characters that differ. */

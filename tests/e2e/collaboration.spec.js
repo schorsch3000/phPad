@@ -63,6 +63,13 @@ test('a history version can be restored, and everyone sees the restore', async (
     await alice.page.getByRole('button', { name: 'History' }).click();
     await alice.page.locator('.history-item', { hasText: 'Version one' }).click();
     await expect(alice.page.locator('.history-preview h1')).toHaveText('Version one');
+    // what changed since that version
+    await alice.page.getByRole('button', { name: 'Changes since' }).click();
+    await expect(alice.page.locator('.history-diff .diff-del')).toHaveText('−# Version one');
+    await expect(alice.page.locator('.history-diff .diff-add')).toHaveText('+# Version two');
+    await expect(alice.page.locator('.history-preview')).toBeHidden();
+    await alice.page.getByRole('button', { name: 'Version', exact: true }).click();
+    await expect(alice.page.locator('.history-preview h1')).toHaveText('Version one');
     await alice.page.getByRole('button', { name: 'Restore this version' }).click();
 
     await expect(editorText(bob.page)).toContainText('Version one');

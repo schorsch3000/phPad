@@ -1259,6 +1259,43 @@ button.avatar {
     padding: 16px 20px;
     font-size: 13px;
 }
+.history-mode {
+    margin: 12px 20px 0;
+    align-self: flex-start;
+}
+.history-diff {
+    padding: 12px 20px 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.55;
+}
+.diff-line {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 0 6px 0 22px;
+    text-indent: -16px;
+}
+.diff-sign {
+    display: inline-block;
+    width: 16px;
+    text-indent: 0;
+    user-select: none;
+}
+/* the sign carries the meaning, the color only helps (also for colorblind readers) */
+.diff-del {
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.diff-add {
+    background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.diff-same {
+    color: var(--muted);
+}
+.diff-skip {
+    color: var(--muted);
+    font-family: var(--sans);
+    padding: 4px 0;
+}
 
 /* --- presentation ---------------------------------------------------------- */
 
