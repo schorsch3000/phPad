@@ -21,11 +21,19 @@ final readonly class PadStore
     private const string PAD = '(SELECT num FROM pads WHERE id = ?)';
 
     /**
+     * How long APCu remembers that a pad exists. Deleting a pad forgets it at once.
+     */
+    private const int EXISTS_CACHE_SECONDS = 60;
+
+    /**
      * @param UpdateBuffer|null $buffer with it, updates are kept in APCu and written in batches (see UpdateBuffer)
+     * @param string|null $cache APCu key prefix for this database file; with it, exists() is remembered (every
+     *     edit and cursor move asks, and the query was a tenth of an edit's CPU on a Raspberry Pi)
      */
     public function __construct(
         private PDO $db,
         private ?UpdateBuffer $buffer = null,
+        private ?string $cache = null,
     ) {}
 
     public function create(int $now): string
@@ -38,14 +46,34 @@ final readonly class PadStore
         return $id;
     }
 
+    /**
+     * The APCu key prefix for a database file, null without APCu. It contains the file's inode, so a replaced
+     * database (a restored backup, each test run's fresh one) does not see old entries.
+     */
+    public static function cacheFor(string $file): ?string
+    {
+        if (!function_exists('apcu_enabled') || !apcu_enabled()) {
+            return null;
+        }
+        clearstatcache(true, $file);
+        return 'phpad:pads:' . $file . ':' . (is_file($file) ? fileinode($file) : 0);
+    }
+
     public function exists(string $id): bool
     {
         if (!preg_match(self::ID_PATTERN, $id)) {
             return false;
         }
+        if ($this->cache !== null && apcu_fetch("{$this->cache}:exists:$id") === true) {
+            return true;
+        }
         $stmt = $this->db->prepare('SELECT 1 FROM pads WHERE id = ?');
         $stmt->execute([$id]);
-        return $stmt->fetchColumn() !== false;
+        $exists = $stmt->fetchColumn() !== false;
+        if ($exists && $this->cache !== null) {
+            apcu_store("{$this->cache}:exists:$id", true, self::EXISTS_CACHE_SECONDS);
+        }
+        return $exists;
     }
 
     /**
@@ -283,6 +311,9 @@ final readonly class PadStore
         $stmt->execute([$id]);
         $uploads = array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
         $this->db->prepare('DELETE FROM pads WHERE id = ?')->execute([$id]);
+        if ($this->cache !== null) {
+            apcu_delete("{$this->cache}:exists:$id");
+        }
         return $uploads;
     }
 

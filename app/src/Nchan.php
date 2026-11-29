@@ -12,19 +12,21 @@ declare(strict_types=1);
  *
  * Requires the environment variable NCHAN_KEY (the publish key of this domain).
  * Optional NCHAN_PUB_SOCKET: path of a Unix socket on which nginx serves the publish location,
- * instead of TCP on 127.0.0.1:8090. A socket needs no TCP connection per publish (no port, no
- * TIME_WAIT, no connection-tracking entry, which on small Docker hosts filled up under load).
+ * instead of TCP on 127.0.0.1:8090.
+ *
+ * Publishing speaks HTTP/1.1 over a persistent connection (one per PHP-FPM worker, kept across
+ * requests). curl set up a new connection per request, which cost about 1.6 ms CPU per publish on a
+ * Raspberry Pi, and over TCP each closed connection stayed in the kernel's connection tracking for
+ * 120 s (on small Docker hosts that table filled up under load).
  */
 final class Nchan
 {
-    private const string PUB_URL = 'http://127.0.0.1:8090/pub';
-    private const string SOCKET_PUB_URL = 'http://localhost/pub';  // the host is not used with a socket
+    private const string PUB_ADDRESS = 'tcp://127.0.0.1:8090';
     private const string SUB_PATH = '/_nchan_sub/';
     private const string CHANNEL_PATTERN = '/^[A-Za-z0-9_-]{1,200}$/';
 
     private readonly string $key;
     private readonly ?string $socket;
-    private ?CurlHandle $curl = null;
     private int $lastStatus = 0;
 
     public function __construct()
@@ -62,28 +64,73 @@ final class Nchan
     public function publish(string $channel, mixed $data): bool
     {
         $this->checkChannel($channel);
-
-        // reuse one handle: keeps the connection to nginx alive in long-running workers
-        $this->curl ??= curl_init();
-        curl_reset($this->curl);
-        curl_setopt_array($this->curl, [
-            CURLOPT_URL => ($this->socket === null ? self::PUB_URL : self::SOCKET_PUB_URL) . '?chan=' . $channel,
-            CURLOPT_POST => true,
-            CURLOPT_HTTPHEADER => ['X-Pub-Key: ' . $this->key, 'Content-Type: application/json'],
-            CURLOPT_POSTFIELDS => json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_CONNECTTIMEOUT => 1,
-            CURLOPT_TIMEOUT => 2,
-        ]);
-        if ($this->socket !== null) {
-            curl_setopt($this->curl, CURLOPT_UNIX_SOCKET_PATH, $this->socket);
-        }
-
-        $this->lastStatus = curl_exec($this->curl) === false
-            ? 0
-            : curl_getinfo($this->curl, CURLINFO_RESPONSE_CODE);
-
+        $body = json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $request = "POST /pub?chan=$channel HTTP/1.1\r\nHost: localhost\r\nX-Pub-Key: {$this->key}\r\n"
+            . "Content-Type: application/json\r\nContent-Length: " . strlen($body) . "\r\n\r\n" . $body;
+        // a kept connection may have been closed by nginx meanwhile (keepalive_timeout, keepalive_requests):
+        // nginx only closes between requests, so then nothing was published and a new connection may retry
+        $this->lastStatus = $this->exchange($request, fresh: false) ?? $this->exchange($request, fresh: true) ?? 0;
         return $this->lastStatus >= 200 && $this->lastStatus < 300;
+    }
+
+    /**
+     * The kept connection to nginx's publish location, or a new one.
+     *
+     * @return resource|null
+     */
+    private function connect(): mixed
+    {
+        $address = $this->socket === null ? self::PUB_ADDRESS : 'unix://' . $this->socket;
+        $conn = @stream_socket_client($address, $errno, $error, 1, STREAM_CLIENT_CONNECT | STREAM_CLIENT_PERSISTENT);
+        return $conn === false ? null : $conn;
+    }
+
+    /**
+     * Sends one request on the kept connection (or a new one) and reads the response.
+     * Returns its status, or null if the connection failed.
+     */
+    private function exchange(string $request, bool $fresh): ?int
+    {
+        $conn = $this->connect();
+        if ($conn !== null && $fresh) {
+            // drop the kept one: the next connect to the same address gets a new connection
+            fclose($conn);
+            $conn = $this->connect();
+        }
+        if ($conn === null) {
+            return null;
+        }
+        stream_set_timeout($conn, 2);
+        if (@fwrite($conn, $request) !== strlen($request)) {
+            fclose($conn);
+            return null;
+        }
+        $status = null;
+        $length = null;
+        $close = false;
+        while (($line = fgets($conn)) !== false && $line !== "\r\n") {
+            if ($status === null) {
+                if (!preg_match('#^HTTP/1\.[01] (\d{3})#', $line, $m)) {
+                    break;
+                }
+                $status = (int) $m[1];
+            } elseif (preg_match('/^Content-Length:\s*(\d+)/i', $line, $m)) {
+                $length = (int) $m[1];
+            } elseif (preg_match('/^Connection:\s*close/i', $line)) {
+                $close = true;
+            }
+        }
+        if ($status === null || $line === false || $length === null) {
+            fclose($conn);  // broken or unexpected: start over with a new connection next time
+            return $status;
+        }
+        if ($length > 0 && strlen((string) stream_get_contents($conn, $length)) !== $length) {
+            $close = true;
+        }
+        if ($close) {
+            fclose($conn);
+        }
+        return $status;
     }
 
     /**

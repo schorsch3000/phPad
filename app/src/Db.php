@@ -46,22 +46,16 @@ final class Db
             // request on this worker inside it, holding the write lock
             register_shutdown_function(self::rollBackLeftover(...), $pdo);
         }
-        $pdo->exec('PRAGMA busy_timeout = 5000');
-        // Only takes effect for a new, empty database. Each commit appends every page it changed to the WAL,
-        // and a stored keystroke batch changes about five (table, index, sqlite_sequence): with 4 KB pages
-        // that was ~22 KB per edit, 3.8 MB/s of SD card writes with 60 people typing on a Raspberry Pi.
-        $pdo->exec('PRAGMA page_size = 1024');
-        $pdo->exec('PRAGMA journal_mode = WAL');
-        // In WAL mode NORMAL is crash-safe (no corruption); it skips the fsync on every commit, which made
-        // each write cost ~50 ms on a slow disk and capped the whole server at ~20 writes per second.
-        // A power cut can lose the last commits, which then never reached the other clients either.
-        $pdo->exec('PRAGMA synchronous = NORMAL');
-        $pdo->exec('PRAGMA foreign_keys = ON');
+        // these settings belong to the connection: a kept one has them already (six statements per request
+        // were a tenth of an edit's CPU on a Raspberry Pi)
+        $reused = false;
         if (isset($options[PDO::ATTR_PERSISTENT])) {
-            // SQLite's automatic checkpoint runs inside the commit that crosses the limit, so one unlucky
-            // request waited for copying the WAL into the database (the p99 under load). The checkpoint now
-            // runs after a response instead (checkpointSometimes()); this is the backstop.
-            $pdo->exec('PRAGMA wal_autocheckpoint = ' . self::AUTOCHECKPOINT_BACKSTOP_PAGES);
+            $stmt = $pdo->prepare('PRAGMA foreign_keys');
+            $stmt->execute();
+            $reused = (int) $stmt->fetchColumn() === 1;
+        }
+        if (!$reused) {
+            self::configure($pdo, isset($options[PDO::ATTR_PERSISTENT]));
         }
         // With APCu, the migration check (glob + SELECT) runs once per database file and migrations folder:
         // a deploy that adds a migration changes the folder's mtime, a replaced database file its inode.
@@ -78,6 +72,28 @@ final class Db
             }
         }
         return $pdo;
+    }
+
+    private static function configure(PDO $pdo, bool $persistent): void
+    {
+        $pdo->exec('PRAGMA busy_timeout = 5000');
+        // Only takes effect for a new, empty database. Each commit appends every page it changed to the WAL,
+        // and a stored update row changes about five (table, index, sqlite_sequence): with 4 KB pages
+        // that was ~22 KB per edit, 3.8 MB/s of SD card writes with 60 people typing on a Raspberry Pi.
+        $pdo->exec('PRAGMA page_size = 1024');
+        $pdo->exec('PRAGMA journal_mode = WAL');
+        // In WAL mode NORMAL is crash-safe (no corruption); it skips the fsync on every commit, which made
+        // each write cost ~50 ms on a slow disk and capped the whole server at ~20 writes per second.
+        // A power cut can lose the last commits, which then never reached the other clients either.
+        $pdo->exec('PRAGMA synchronous = NORMAL');
+        if ($persistent) {
+            // SQLite's automatic checkpoint runs inside the commit that crosses the limit, so one unlucky
+            // request waited for copying the WAL into the database (the p99 under load). The checkpoint now
+            // runs after a response instead (checkpointSometimes()); this is the backstop.
+            $pdo->exec('PRAGMA wal_autocheckpoint = ' . self::AUTOCHECKPOINT_BACKSTOP_PAGES);
+        }
+        // last: a kept connection with foreign_keys on has all of the above (see open())
+        $pdo->exec('PRAGMA foreign_keys = ON');
     }
 
     /**

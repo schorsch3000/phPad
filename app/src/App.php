@@ -66,7 +66,7 @@ final readonly class App
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             register_shutdown_function(Db::checkpointSometimes(...), $db);
         }
-        $pads = new PadStore($db, UpdateBuffer::forDatabase($dataDir . '/phpad.sqlite', self::writeBufferSeconds()));
+        $pads = new PadStore($db, UpdateBuffer::forDatabase($dataDir . '/phpad.sqlite', self::writeBufferSeconds()), PadStore::cacheFor($dataDir . '/phpad.sqlite'));
         // after every response: writes buffered updates soon, also those a writer's flush job left behind
         register_shutdown_function($pads->flushSoon(...));
         // before stopping PHP-FPM (the Docker entrypoint does this): write them now, before answering.

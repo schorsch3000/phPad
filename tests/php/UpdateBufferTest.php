@@ -79,6 +79,22 @@ final class UpdateBufferTest extends TestCase
         self::assertSame([2, true, true], $r);
     }
 
+    public function testExistsIsRememberedUntilThePadIsDeleted(): void
+    {
+        $r = $this->php(<<<'PHP'
+            $cached = new Phpad\PadStore($db, null, Phpad\PadStore::cacheFor($file));
+            $id = $cached->create(1);
+            $before = $cached->exists($id);
+            // renamed behind the store's back: the next answer can only come from APCu
+            $db->prepare('UPDATE pads SET id = ? WHERE id = ?')->execute([str_repeat('z', 22), $id]);
+            $remembered = $cached->exists($id);
+            $db->prepare('UPDATE pads SET id = ? WHERE id = ?')->execute([$id, str_repeat('z', 22)]);
+            $cached->delete($id);
+            echo json_encode([$before, $remembered, $cached->exists($id), $cached->exists(str_repeat('q', 22))]);
+            PHP);
+        self::assertSame([true, true, false, false], $r);
+    }
+
     public function testCheckpointsAndDeletesFlushFirst(): void
     {
         $r = $this->php(<<<'PHP'

@@ -9,7 +9,10 @@ declare(strict_types=1);
 
 const PHPAD_APP_DIR = __DIR__ . '/..';
 
-require __DIR__ . '/Nchan.php';
+// the classes may be preloaded already (opcache.preload in the Docker image)
+if (!class_exists('Nchan', false)) {
+    require __DIR__ . '/Nchan.php';
+}
 
 spl_autoload_register(static function (string $class): void {
     if (str_starts_with($class, 'Phpad\\')) {
