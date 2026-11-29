@@ -902,6 +902,34 @@ button.avatar {
     color: var(--text);
 }
 /* code blocks: line number column + code, copy button in the corner */
+.markdown .diagram {
+    margin: 0 0 16px;
+    overflow-x: auto;
+    text-align: center;
+}
+.markdown .diagram svg {
+    max-width: 100%;
+    height: auto;
+}
+/* Graphviz draws black on white: in dark mode it gets a light card instead of a black-on-black drawing */
+.markdown .diagram[data-diagram='graphviz'][data-rendered] svg {
+    background: #fff;
+    border-radius: 6px;
+    padding: 8px;
+}
+.markdown .diagram.diagram-error pre,
+.markdown .diagram-source {
+    text-align: left;
+    white-space: pre-wrap;
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 12px;
+    border-radius: 6px;
+    background: var(--code-bg);
+}
+.markdown .diagram.diagram-error pre {
+    color: var(--danger);
+}
 .markdown pre.code-block {
     position: relative;
     display: grid;

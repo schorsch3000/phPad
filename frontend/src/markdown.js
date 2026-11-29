@@ -13,6 +13,7 @@ import mark from 'markdown-it-mark';
 import sub from 'markdown-it-sub';
 import sup from 'markdown-it-sup';
 import { checkboxes } from './checkboxes.js';
+import { DIAGRAM_LANGUAGES, renderDiagrams } from './diagrams.js';
 import { h, icon } from './dom.js';
 import { sourceLines } from './scrollsync.js';
 import { toc } from './toc.js';
@@ -37,6 +38,10 @@ md.renderer.rules.fence = (tokens, idx, _options, _env, slf) => {
     const token = tokens[idx];
     const { lang, start } = parseFenceInfo(token.info);
     const code = token.content;
+    if (Object.hasOwn(DIAGRAM_LANGUAGES, lang)) {
+        // drawn after rendering (diagrams.js); until then, and without JavaScript, the source shows
+        return `<div class="diagram" data-diagram="${DIAGRAM_LANGUAGES[lang]}"${slf.renderAttrs(token)}><pre class="diagram-source">${md.utils.escapeHtml(code)}</pre></div>\n`;
+    }
     let html = md.utils.escapeHtml(code);
     if (lang && hljs.getLanguage(lang)) {
         try {
@@ -106,6 +111,7 @@ export function splitSlides(text) {
  */
 export function renderInto(el, text, { onToggle, copyButtons = false } = {}) {
     el.innerHTML = renderMarkdown(text);
+    renderDiagrams(el);
     if (copyButtons) {
         for (const pre of el.querySelectorAll('pre.code-block')) pre.append(copyButton(pre.querySelector('code')));
     }

@@ -239,7 +239,7 @@ final readonly class App
         $assets = ['js' => '/assets/' . $manifest['js'], 'css' => '/assets/' . $manifest['css']];
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
-        header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+        header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: no-referrer');
         require PHPAD_APP_DIR . '/templates/shell.php';

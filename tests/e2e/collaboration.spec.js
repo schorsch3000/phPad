@@ -664,3 +664,30 @@ test('"Format" tidies the Markdown for everyone, keeps phPad syntax, and Ctrl+Z 
     await alice.page.getByRole('button', { name: 'Format the Markdown' }).click();
     await expect(alice.page.getByText('Already formatted')).toBeVisible();
 });
+
+test('diagrams: Mermaid and Graphviz blocks are drawn, errors are shown', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    const errors = [];
+    alice.page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await alice.page.evaluate(() =>
+        window.phpadSync.text.insert(
+            0,
+            '# Diagrams\n\n```mermaid\ngraph LR\n  Start --> Finish\n```\n\n```dot\ndigraph { a -> b }\n```\n\n```graphviz\ndigraph { broken -> }\n```\n',
+        ),
+    );
+    const preview = alice.page.locator('.preview-pane');
+    const mermaid = preview.locator('.diagram[data-diagram=mermaid] svg');
+    await expect(mermaid).toBeVisible({ timeout: 20_000 });
+    await expect(mermaid).toContainText('Start');
+    await expect(mermaid).toContainText('Finish');
+    const graphviz = preview.locator('.diagram[data-diagram=graphviz] svg');
+    await expect(graphviz).toHaveCount(1, { timeout: 20_000 });
+    await expect(graphviz).toContainText('a');
+    await expect(preview.locator('.diagram-error')).toContainText('Graphviz');
+    // nothing executable may come through: the drawings are sanitized SVG
+    expect(await preview.locator('.diagram script, .diagram foreignObject').count()).toBe(0);
+    expect(errors.filter((e) => /Content Security Policy|wasm/i.test(e))).toEqual([]);
+});

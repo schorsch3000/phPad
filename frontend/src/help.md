@@ -101,6 +101,23 @@ plain text block
 
 Hover over a code block to copy it. The color scheme is selectable at the bottom right ("Code colors").
 
+## Diagrams
+
+A code block marked `mermaid` draws a [Mermaid](https://mermaid.js.org/) diagram:
+
+```mermaid
+graph LR
+  Write --> Review
+  Review -->|ok| Ship
+  Review -->|no| Write
+```
+
+`graphviz` (or `dot`) draws one in [Graphviz](https://graphviz.org/)'s DOT language:
+
+```graphviz
+digraph { rankdir=LR; idea -> draft -> done }
+```
+
 ## Quotes and dividers
 
 > A quote starts with `>`.
