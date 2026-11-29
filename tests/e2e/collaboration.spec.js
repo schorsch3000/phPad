@@ -738,7 +738,15 @@ test('downloads: Markdown, a standalone web page, and printing only the pad', as
     const alice = await newUser(browser, 'Alice');
     await login(alice.page, 'user');
     await createPad(alice.page);
-    const text = '# Trip plan\n\n- [x] book\n\nArea $a^2$\n\n```dot\ndigraph { a -> b }\n```\n';
+    const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+        'base64',
+    );
+    await alice.page.locator('input[type=file]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
+    await expect(editorText(alice.page)).toContainText('![dot](/img/');
+    const image = (await alice.page.evaluate(() => window.phpadSync.text.toString())).trim();
+    await alice.page.evaluate(() => window.phpadSync.text.delete(0, window.phpadSync.text.length));
+    const text = `# Trip plan\n\n- [x] book\n\nArea $a^2$\n\n${image}\n\n\`\`\`dot\ndigraph { a -> b }\n\`\`\`\n`;
     await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
     await expect(alice.page).toHaveTitle('Trip plan · phPad');
     const download = async (item) => {
@@ -761,6 +769,8 @@ test('downloads: Markdown, a standalone web page, and printing only the pad', as
     expect(html.body).toContain('<h1');
     expect(html.body).toContain('<svg'); // the diagram, drawn
     expect(html.body).toContain('<math'); // the formula, as MathML
+    expect(html.body).toMatch(/<img [^>]*src="data:image\/png;base64,[A-Za-z0-9+/=]{20,}"/); // the image, inside the file
+    expect(html.body).not.toContain('/img/');
     expect(html.body).not.toMatch(/<script|data-line|\/assets\//); // self-contained and inert
 
     // printing shows only the rendered pad

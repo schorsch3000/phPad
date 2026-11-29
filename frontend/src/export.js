@@ -1,6 +1,7 @@
 // Downloads of a pad: its Markdown, a standalone HTML file, and printing (which browsers also offer
 // as "Save as PDF"). The HTML file must work offline and anywhere, so it carries its own small
-// stylesheet, diagrams as inline SVG, and formulas as MathML (which browsers draw without KaTeX's CSS).
+// stylesheet, uploaded images as data: URLs, diagrams as inline SVG, and formulas as MathML (which
+// browsers draw without KaTeX's CSS).
 
 import { renderDiagrams } from './diagrams.js';
 import { renderMarkdown } from './markdown.js';
@@ -38,8 +39,37 @@ export function downloadMarkdown(title, text) {
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/**
+ * Puts the pad's uploaded images into the file as data: URLs, so it works offline. Images from other
+ * sites stay links: the page may not fetch them (Content-Security-Policy, CORS), they need a connection.
+ * An image that cannot be loaded (expired upload) stays as it is.
+ */
+async function inlineImages(el) {
+    await Promise.all(
+        [...el.querySelectorAll('img')].map(async (img) => {
+            img.removeAttribute('loading');
+            const src = img.getAttribute('src') || '';
+            if (new URL(src, location.href).origin !== location.origin) return;
+            try {
+                const res = await fetch(src, { credentials: 'same-origin' });
+                if (!res.ok) return;
+                const blob = await res.blob();
+                img.src = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => reject(reader.error);
+                    reader.readAsDataURL(blob);
+                });
+            } catch {
+                // keep the link
+            }
+        }),
+    );
+}
+
 export async function downloadHtml(title, text) {
     const el = await renderStatic(text);
+    await inlineImages(el);
     const html = `<!doctype html>
 <html lang="en">
 <head>

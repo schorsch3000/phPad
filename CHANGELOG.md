@@ -28,7 +28,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 - Theme: light or dark can be chosen in the status bar; by default it still follows the system.
 - History: "Changes since" shows what changed between a saved version and now.
 - Presentations: speaker notes (`Note:` in a slide) and a speaker view in a second window with the notes, the next slide and a clock; `----` also starts a slide.
-- Download a pad as Markdown or as a standalone web page, or print it (or save it as PDF) without the editor around it.
+- Download a pad as Markdown or as a standalone web page (images, diagrams and formulas included, so it works offline), or print it (or save it as PDF) without the editor around it.
 - Math: `$…$`, `$$…$$` and ` ```math ` blocks, drawn with KaTeX (loaded only when a pad has math).
 - `:::spoiler Title` blocks, collapsed until clicked.
 - Diagrams: ` ```mermaid ` and ` ```graphviz ` / ` ```dot ` code blocks are drawn (in the preview, presentations and history). Both libraries load only when a pad uses them.
