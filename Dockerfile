@@ -15,7 +15,7 @@ FROM debian:trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       nginx libnginx-mod-nchan \
-      php8.4-fpm php8.4-cli php8.4-opcache php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu \
+      php8.4-fpm php8.4-cli php8.4-opcache php8.4-sqlite3 php8.4-gd php8.4-mbstring php8.4-apcu \
       tini curl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && rm -f /etc/nginx/sites-enabled/default /etc/php/8.4/fpm/pool.d/www.conf \

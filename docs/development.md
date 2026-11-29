@@ -25,7 +25,7 @@ make deploy         # build, then rsync app/ and htdocs/ to DEPLOY_DIR (see Inst
 
 ## Local stack
 
-All as a normal user, with no root needed once the packages are installed (`nginx libnginx-mod-nchan php8.4-fpm php8.4-sqlite3 php8.4-gd php8.4-curl php8.4-mbstring php8.4-apcu`):
+All as a normal user, with no root needed once the packages are installed (`nginx libnginx-mod-nchan php8.4-fpm php8.4-sqlite3 php8.4-gd php8.4-mbstring php8.4-apcu`):
 
 - `dev/up` writes nginx and php-fpm configs from templates into `dev/run/`, starts nginx on `127.0.0.1:8080` plus the nchan publish server on `127.0.0.1:8090`, and php-fpm on a Unix socket, and creates `app_data/` with a test `config.php`. `dev/down` stops everything.
 - `dev/up` stops any running dev stack first, so the e2e run and a manual `dev/up` cannot run at the same time (both need port 8090).

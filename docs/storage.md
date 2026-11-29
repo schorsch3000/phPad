@@ -12,10 +12,12 @@ Everything lives in one SQLite file, `app_data/phpad.sqlite`, plus `uploads/` fo
     - The persistent key contains the database file's inode, so a file replaced on disk (a restored backup) gets new connections.
     - A shutdown function rolls back a transaction a request left open (a fatal error or the time limit inside `BEGIN`), so the worker's next request does not start inside it while holding the write lock.
     - CLI scripts and the tests use ordinary connections.
+    - The connection settings (`PRAGMA`s) are set once per connection; a kept one only checks `foreign_keys`.
 - **Checkpoints after the response:** SQLite's automatic WAL checkpoint runs inside the commit that crosses the limit, so one unlucky request waited for copying the WAL into the database file. Under PHP-FPM it is only a backstop at 10000 pages; about every 200th POST sends its response first (`fastcgi_finish_request()`) and then runs `PRAGMA wal_checkpoint(PASSIVE)` (`Db::checkpointSometimes()`).
 - **1 KB pages** for new databases: each commit appends every page it changed to the WAL, about five for a stored update row (table, index, `sqlite_sequence`), so 4 KB pages meant about 22 KB written per edit (before updates were stored in batches). An existing database keeps its page size; `VACUUM` outside WAL mode would change it.
 - **Migrations** (`app/migrations/NNN_name.sql`) never lose data: a table that changes shape is rebuilt with its rows copied over (`003_update_batches.sql`). A schema change goes in a new numbered file. With APCu, the migration check (a `glob()` plus a SELECT) runs once per database file (inode) and migrations folder (mtime) instead of on every request. A deploy that adds a migration changes the folder's mtime; a folder changed within the last two seconds is not trusted yet, because mtime has whole seconds and another file may follow in the same second.
 - `pads.updated_at` is written at most once a minute per pad.
+- With APCu, `PadStore::exists()` (asked by every edit and cursor move) remembers an existing pad for 60 s; deleting a pad forgets it at once.
 - Bind integers with `PDO::PARAM_INT` when comparing against an expression without column affinity (`COALESCE(...)`, `MAX(...)`): `execute([...])` binds strings, and SQLite then compares as text.
 
 ## Write buffer
