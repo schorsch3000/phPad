@@ -902,6 +902,19 @@ button.avatar {
     color: var(--text);
 }
 /* code blocks: line number column + code, copy button in the corner */
+.markdown details.spoiler {
+    margin: 0 0 16px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+}
+.markdown details.spoiler > summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.markdown details.spoiler[open] > summary {
+    margin-bottom: 8px;
+}
 .markdown .diagram {
     margin: 0 0 16px;
     overflow-x: auto;

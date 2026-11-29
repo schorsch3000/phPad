@@ -156,7 +156,7 @@ test('remote typing is replayed keystroke by keystroke, not in jumps', async ({ 
     expect(gaps.filter((g) => g >= 15).length).toBeGreaterThanOrEqual(7);
 });
 
-test('extended Markdown renders: tables, task lists, footnotes, callouts and more', async ({ browser }) => {
+test('extended Markdown renders: tables, task lists, footnotes, callouts, spoilers and more', async ({ browser }) => {
     const alice = await newUser(browser, 'Alice');
     await login(alice.page, 'user');
     await createPad(alice.page);
@@ -184,6 +184,10 @@ test('extended Markdown renders: tables, task lists, footnotes, callouts and mor
         'Inside the box.',
         ':::',
         '',
+        ':::spoiler Solution',
+        'Hidden answer.',
+        ':::',
+        '',
         '<script>window.hacked = true</script><img src=x onerror="window.hacked = true">',
     ].join('\n');
     await alice.page.evaluate((t) => window.phpadSync.text.insert(0, t), text);
@@ -201,6 +205,13 @@ test('extended Markdown renders: tables, task lists, footnotes, callouts and mor
     await expect(p.locator('abbr[title="Hyper Text Markup Language"]').first()).toHaveText('HTML');
     await expect(p.locator('.callout-warning .callout-title')).toHaveText('Careful');
     await expect(p.locator('.footnotes')).toContainText('The footnote.');
+    await expect(p.locator('details.spoiler summary')).toHaveText('Solution');
+    await expect(p.getByText('Hidden answer.')).toBeHidden();
+    await p.locator('details.spoiler summary').click();
+    await expect(p.getByText('Hidden answer.')).toBeVisible();
+    // it stays open while the text changes
+    await alice.page.evaluate(() => window.phpadSync.text.insert(0, 'x'));
+    await expect(p.locator('details.spoiler')).toHaveAttribute('open', '');
     expect(await alice.page.evaluate(() => window.hacked)).toBeUndefined();
 
     // jumping to the footnote is an in-page link: it must not rebuild the pad view

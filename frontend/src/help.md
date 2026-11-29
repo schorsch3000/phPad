@@ -162,6 +162,10 @@ A line with only `---` draws a divider, and in presentations it starts a new sli
 `:::danger` for things that break.
 :::
 
+:::spoiler Click to open
+`:::spoiler` with an optional title hides its content until it is clicked.
+:::
+
 ## Footnotes
 
 A footnote marker looks like this[^1], and the note itself can be anywhere in the pad[^note].

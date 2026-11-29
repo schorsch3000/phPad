@@ -83,6 +83,16 @@ for (const kind of ['info', 'success', 'warning', 'danger']) {
     });
 }
 
+// :::spoiler Title ... ::: (HedgeDoc): a collapsed block that opens on click
+md.use(container, 'spoiler', {
+    render(tokens, idx) {
+        const token = tokens[idx];
+        if (token.nesting !== 1) return '</details>\n';
+        const title = token.info.trim().slice('spoiler'.length).trim() || 'Spoiler';
+        return `<details class="spoiler"><summary>${md.utils.escapeHtml(title)}</summary>\n`;
+    },
+});
+
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A' && /^https?:/i.test(node.getAttribute('href') || '')) {
         node.setAttribute('target', '_blank');
@@ -110,7 +120,10 @@ export function splitSlides(text) {
  * With copyButtons, code blocks get a button that copies their code (not in presentations).
  */
 export function renderInto(el, text, { onToggle, copyButtons = false } = {}) {
+    // the preview is rebuilt on every keystroke (anyone's): opened spoilers and <details> stay open
+    const open = [...el.querySelectorAll('details')].map((d) => d.open);
     el.innerHTML = renderMarkdown(text);
+    el.querySelectorAll('details').forEach((d, i) => open[i] && (d.open = true));
     renderDiagrams(el);
     if (copyButtons) {
         for (const pre of el.querySelectorAll('pre.code-block')) pre.append(copyButton(pre.querySelector('code')));
