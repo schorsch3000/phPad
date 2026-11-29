@@ -600,3 +600,21 @@ test('the pad title travels in the URL path, live, so copied links have context;
     await alice.page.getByRole('button', { name: 'Present', exact: true }).click();
     await expect(alice.page).toHaveURL(/\/present\/[A-Za-z0-9_-]{22}\/Big-Retro-2026-11-26$/);
 });
+
+test('Ctrl+A in the editor selects its text, also after a click on the line numbers', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    await login(alice.page, 'user');
+    await createPad(alice.page);
+    await typeInEditor(alice.page, '# Hello\n\nworld');
+    const selected = () => alice.page.evaluate(() => window.getSelection().toString());
+
+    await alice.page.keyboard.press('ControlOrMeta+a');
+    expect(await selected()).toBe('# Hello\n\nworld');
+
+    // the line numbers are not part of the text: focus stays on the editor's scroll container
+    await alice.page.locator('.preview-pane').click();
+    await alice.page.locator('.cm-gutters').click({ force: true });
+    await alice.page.keyboard.press('ControlOrMeta+a');
+    expect(await selected()).toBe('# Hello\n\nworld');
+    await expect(alice.page.locator('.cm-content')).toBeFocused();
+});

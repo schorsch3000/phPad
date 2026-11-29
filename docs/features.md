@@ -35,6 +35,7 @@ How phPad's features work, for developers. What users can type is in [Writing](w
 - `/help` is a read-only Markdown guide: `frontend/src/help.md`, bundled with the frontend and shown like a pad in split view, without any server state. Prettier skips `help.md` so its syntax examples stay as written; when a Markdown feature is added, add it there too.
 - In split view, editor and preview scroll together (like HedgeDoc): rendered blocks carry `data-line` with their source line, and scrolling one side scrolls the other to the same source position, interpolated between the nearest blocks. The side the user works with (mouse over it, scrolling, typing) leads; the other only follows, so they never fight. `frontend/src/scrollsync.js`.
 - Admin functions (list all pads, delete) are extra controls in the normal UI, shown only to admins. The "Admin" menu works with the keyboard (arrow keys, Home/End, Escape). The pad list has a refresh button.
+- Ctrl+A anywhere in the editor (also after a click on the line numbers or below the text, where the focus is on CodeMirror's scroll container, not its text) selects the editor's text, not the whole page (`frontend/src/editor.js`).
 - Your own avatar in the toolbar is a button for changing your display name.
 - Closing a tab with edits that have not reached the server yet asks for confirmation (`beforeunload`).
 - On `pagehide` a tab removes its cursor at once, with a `fetch(..., {keepalive: true})`, which unlike `sendBeacon` can carry the CSRF header. Otherwise other people would see it for up to 30 s.

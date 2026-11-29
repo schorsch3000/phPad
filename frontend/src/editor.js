@@ -14,7 +14,7 @@ import {
     highlightSpecialChars,
     rectangularSelection,
 } from '@codemirror/view';
-import { defaultKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, indentWithTab, selectAll } from '@codemirror/commands';
 import {
     syntaxHighlighting,
     HighlightStyle,
@@ -119,6 +119,17 @@ export function createEditor(parent, sync, { readOnly, onPaste }) {
                 theme,
             ],
         }),
+    });
+    // Ctrl+A anywhere in the editor selects its text, not the whole page. CodeMirror's own key handling
+    // only works while the text has focus; a click on the line numbers or the empty space below the
+    // text leaves the focus on the scroll container instead.
+    view.dom.addEventListener('keydown', (event) => {
+        if (event.key.toLowerCase() !== 'a' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey)
+            return;
+        if (view.contentDOM.contains(event.target)) return; // CodeMirror's keymap handles it
+        event.preventDefault();
+        view.focus();
+        selectAll(view);
     });
     return view;
 }
