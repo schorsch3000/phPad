@@ -48,6 +48,7 @@ Much faster and lighter under load. On a Raspberry Pi 3 with 60 people typing, 9
 
 ### Fixed
 
+- Photos from phones and cameras no longer show sideways after uploading: the EXIF orientation is applied before the metadata is stripped.
 - Malformed Yjs updates are refused (400). Before, one request from anyone allowed to edit could make a pad impossible to open (it failed to load, or hung the browser tab). Browsers also skip a stored update that Yjs cannot apply, instead of failing to load the pad.
 
 - Checkpoint bounds were checked against all pads instead of the pad's own updates; an identical retry now returns the stored checkpoint.

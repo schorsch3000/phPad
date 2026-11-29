@@ -192,4 +192,66 @@ final class UploadsTest extends TestCase
             ini_set('memory_limit', (string) $limit);
         }
     }
+
+    /**
+     * A 40×20 JPEG with four colored quarters and EXIF orientation $o, in Intel or Motorola byte order.
+     */
+    private function orientedJpeg(int $o, bool $intel): string
+    {
+        $image = imagecreatetruecolor(40, 20);
+        self::assertNotFalse($image);
+        foreach ([[0, 0, 0xFF0000], [20, 0, 0xFF], [0, 10, 0xFF00], [20, 10, 0xFFFF00]] as [$x, $y, $color]) {
+            imagefilledrectangle($image, $x, $y, $x + 19, $y + 9, $color);
+        }
+        ob_start();
+        imagejpeg($image, null, 95);
+        $jpeg = (string) ob_get_clean();
+        [$u16, $u32] = $intel ? ['v', 'V'] : ['n', 'N'];
+        $tiff = ($intel ? 'II' : 'MM') . pack($u16, 42) . pack($u32, 8)
+            . pack($u16, 1) . pack($u16, 0x112) . pack($u16, 3) . pack($u32, 1) . pack($u16, $o) . "\0\0" . pack($u32, 0);
+        $app1 = "Exif\0\0" . $tiff;
+        return substr($jpeg, 0, 2) . "\xff\xe1" . pack('n', strlen($app1) + 2) . $app1 . substr($jpeg, 2);
+    }
+
+    public function testExifOrientationIsAppliedToThePixels(): void
+    {
+        // where a point (x, y) of the stored 40×20 image ends up when shown, per EXIF orientation
+        $show = [
+            1 => static fn(int $x, int $y): array => [$x, $y],
+            2 => static fn(int $x, int $y): array => [39 - $x, $y],
+            3 => static fn(int $x, int $y): array => [39 - $x, 19 - $y],
+            4 => static fn(int $x, int $y): array => [$x, 19 - $y],
+            5 => static fn(int $x, int $y): array => [$y, $x],
+            6 => static fn(int $x, int $y): array => [19 - $y, $x],
+            7 => static fn(int $x, int $y): array => [19 - $y, 39 - $x],
+            8 => static fn(int $x, int $y): array => [$y, 39 - $x],
+        ];
+        $quarters = ['red' => [10, 5], 'blue' => [30, 5], 'green' => [10, 15], 'yellow' => [30, 15]];
+        foreach ([true, false] as $intel) {
+            foreach ($show as $o => $map) {
+                $bytes = $this->orientedJpeg($o, $intel);
+                self::assertSame($o, Uploads::jpegOrientation($bytes));
+                $id = $this->uploads->store($this->padId, $this->file($bytes), $this->config(), self::NOW);
+                $stored = imagecreatefromjpeg("{$this->dir}/uploads/$id.jpg");
+                self::assertNotFalse($stored);
+                self::assertSame($o >= 5 ? [20, 40] : [40, 20], [imagesx($stored), imagesy($stored)], "orientation $o: size");
+                foreach ($quarters as $name => [$x, $y]) {
+                    [$sx, $sy] = $map($x, $y);
+                    $rgb = imagecolorat($stored, $sx, $sy);
+                    $seen = [(($rgb >> 16) & 0xFF) > 128, (($rgb >> 8) & 0xFF) > 128, ($rgb & 0xFF) > 128];
+                    $expected = ['red' => [true, false, false], 'blue' => [false, false, true], 'green' => [false, true, false], 'yellow' => [true, true, false]][$name];
+                    self::assertSame($expected, $seen, "orientation $o (" . ($intel ? 'II' : 'MM') . "): $name");
+                }
+            }
+        }
+    }
+
+    public function testBrokenOrMissingExifCountsAsUpright(): void
+    {
+        self::assertSame(1, Uploads::jpegOrientation($this->jpeg()));
+        self::assertSame(1, Uploads::jpegOrientation('not a jpeg'));
+        self::assertSame(1, Uploads::jpegOrientation(substr($this->orientedJpeg(6, true), 0, 30)));
+        $bad = $this->orientedJpeg(6, true);
+        self::assertSame(1, Uploads::jpegOrientation(substr_replace($bad, pack('V', 999999), 16, 4)), 'IFD offset beyond the data');
+    }
 }

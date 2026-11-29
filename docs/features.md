@@ -23,7 +23,7 @@ How phPad's features work, for developers. What users can type is in [Writing](w
 
 - Config: `uploads.mode` `off` | `on` | `expire`, plus `uploads.ttl_days` for `expire`.
 - Allowed types are PNG, JPEG, GIF and WebP. SVG is not allowed. Animated GIFs are rejected with a clear message (re-encoding with GD would keep only the first frame).
-- Every image is re-encoded with GD. This strips EXIF data (including location) and blocks polyglot files.
+- Every image is re-encoded with GD. This strips EXIF data (including location) and blocks polyglot files. A JPEG's EXIF orientation is applied to the pixels first: cameras and phones store photos as the sensor saw them plus a tag saying how to turn them, and without the tag they showed sideways. `Uploads::jpegOrientation()` reads the tag itself (PHP's `exif` extension is optional); the memory check counts a second copy of the image when it has to be turned.
 - There is a size limit (`uploads.max_bytes`), a 40-megapixel limit, and before decoding phPad checks that the image fits into PHP's `memory_limit` (about 5 bytes per pixel), answering 413 with the dimensions instead of running out of memory.
 - Files are stored outside the webroot with random names. PHP serves them after the same access check as pads.
 - Expired files are removed by the cron job or by occasional cleanup during normal requests.

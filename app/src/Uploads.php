@@ -8,7 +8,9 @@ use PDO;
 
 /**
  * Image uploads. Every image is decoded and re-encoded with GD: this strips metadata (EXIF, GPS)
- * and makes sure the stored file is a plain image, not a file that only looks like one.
+ * and makes sure the stored file is a plain image, not a file that only looks like one. A JPEG's EXIF
+ * orientation (cameras store photos sideways and say how to turn them) is applied to the pixels first,
+ * since the stripped file can no longer say it.
  */
 final readonly class Uploads
 {
@@ -47,14 +49,16 @@ final readonly class Uploads
         }
         // decoding needs about 4 bytes per pixel plus GD's overhead; better a clear answer than PHP
         // running out of memory halfway (which would end the request with a bare 500)
-        $needed = $width * $height * 5 + 8_000_000;
+        $bytes = (string) file_get_contents($tmpFile);
+        $orientation = $info[2] === IMAGETYPE_JPEG ? self::jpegOrientation($bytes) : 1;
+        // turning the image makes a second copy of it
+        $needed = $width * $height * ($orientation === 1 ? 5 : 10) + 8_000_000;
         $available = $this->memoryLimit() - memory_get_usage();
         if ($needed > $available) {
             $mb = static fn(int $bytes): string => round($bytes / 1_000_000) . ' MB';
             throw new HttpError(413, "Image too large to process ({$width}×{$height} pixels need about {$mb($needed)}; PHP memory_limit leaves {$mb($available)})");
         }
 
-        $bytes = (string) file_get_contents($tmpFile);
         // GD keeps only the first frame; rather say so than silently turn an animation into a still image
         if ($info[2] === IMAGETYPE_GIF && self::isAnimatedGif($bytes)) {
             throw new HttpError(415, 'Animated GIFs are not supported (only the first frame would be kept)');
@@ -64,6 +68,7 @@ final readonly class Uploads
         if ($image === false) {
             throw new HttpError(415, 'Image could not be decoded');
         }
+        $image = $this->orient($image, $orientation);
         [$mime, $ext] = self::TYPES[$info[2]];
 
         if (!is_dir($this->dir) && !mkdir($this->dir, 0700, true) && !is_dir($this->dir)) {
@@ -89,6 +94,100 @@ final readonly class Uploads
             ->prepare('INSERT INTO uploads (id, pad_id, mime, bytes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute([$id, $padId, $mime, (int) filesize($path), $now, $expires]);
         return $id;
+    }
+
+    /**
+     * The EXIF orientation of a JPEG (1 to 8; 1 = as stored), read from its APP1 segment without PHP's
+     * optional exif extension. Anything unexpected counts as 1.
+     */
+    public static function jpegOrientation(string $bytes): int
+    {
+        if (!str_starts_with($bytes, "\xff\xd8")) {
+            return 1;
+        }
+        $pos = 2;
+        while (($bytes[$pos] ?? '') === "\xff") {
+            $marker = ord($bytes[$pos + 1] ?? "\0");
+            if ($marker === 0xFF) {  // fill byte
+                $pos++;
+                continue;
+            }
+            $size = self::number($bytes, $pos + 2, 2, false);  // includes the two length bytes
+            if ($marker === 0xDA || $marker === 0xD9 || $size === null) {  // image data or end: no more metadata
+                return 1;
+            }
+            if ($marker === 0xE1 && substr($bytes, $pos + 4, 6) === "Exif\0\0") {
+                return self::tiffOrientation(substr($bytes, $pos + 10, $size - 8));
+            }
+            $pos += 2 + $size;
+        }
+        return 1;
+    }
+
+    /**
+     * Tag 0x0112 of the first IFD of a TIFF header (EXIF's format), in either byte order.
+     */
+    private static function tiffOrientation(string $tiff): int
+    {
+        $order = substr($tiff, 0, 2);
+        if ($order !== 'II' && $order !== 'MM') {
+            return 1;
+        }
+        $le = $order === 'II';
+        $ifd = self::number($tiff, 4, 4, $le) ?? 0;
+        $count = self::number($tiff, $ifd, 2, $le) ?? 0;
+        for ($i = 0; $i < $count; $i++) {
+            $entry = $ifd + 2 + 12 * $i;
+            $tag = self::number($tiff, $entry, 2, $le);
+            if ($tag === null) {
+                return 1;
+            }
+            if ($tag === 0x112) {
+                $value = self::number($tiff, $entry + 8, 2, $le);  // a SHORT, at the start of the value field
+                return $value !== null && $value >= 1 && $value <= 8 ? $value : 1;
+            }
+        }
+        return 1;
+    }
+
+    /**
+     * An unsigned 2- or 4-byte number at $pos, little-endian if $le; null if it is not all there.
+     */
+    private static function number(string $bytes, int $pos, int $size, bool $le): ?int
+    {
+        if ($pos < 0 || $pos + $size > strlen($bytes)) {
+            return null;
+        }
+        $n = unpack($size === 2 ? ($le ? 'v' : 'n') : ($le ? 'V' : 'N'), $bytes, $pos);
+        return $n === false ? null : (int) $n[1];
+    }
+
+    /**
+     * Turns and mirrors the pixels as EXIF orientation $o says: 2 mirror, 3 turn 180°, 4 flip, 5 mirror and
+     * turn 90° to the left, 6 turn 90° to the right, 7 mirror and turn 90° to the right, 8 turn 90° to the left.
+     */
+    private function orient(\GdImage $image, int $o): \GdImage
+    {
+        if (in_array($o, [2, 5, 7], true)) {
+            imageflip($image, IMG_FLIP_HORIZONTAL);
+        }
+        if ($o === 4) {
+            imageflip($image, IMG_FLIP_VERTICAL);
+        }
+        $angle = match ($o) {  // GD turns to the left
+            3 => 180,
+            5, 8 => 90,
+            6, 7 => 270,
+            default => 0,
+        };
+        if ($angle === 0) {
+            return $image;
+        }
+        $turned = imagerotate($image, $angle, 0);
+        if ($turned === false) {
+            throw new \RuntimeException('Could not turn the image');
+        }
+        return $turned;
     }
 
     /**
