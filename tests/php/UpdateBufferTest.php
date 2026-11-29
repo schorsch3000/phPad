@@ -204,4 +204,37 @@ final class UpdateBufferTest extends TestCase
             PHP);
         self::assertSame([1, 1], $r);
     }
+
+    /**
+     * After the counter is lost, the next append rebuilds it from sqlite_sequence: its number must again be
+     * above everything handed out, and the normal scheduled flush must still write it (git-bug 530e17d).
+     */
+    public function testAfterTheCounterIsLostTheNextAppendAndFlushWorkAsUsual(): void
+    {
+        $r = $this->php(<<<'PHP'
+            $id = $pads->create(1);
+            $seen = fn() => array_map(fn($u) => [$u['seq'], base64_decode($u['data'])], $pads->load($id)['updates']);
+            $written = fn() => array_map(fn($u) => base64_decode($u['data']), $stored->load($id)['updates']);
+            $steps = [];
+            [$a] = $pads->appendUpdates($id, ['A'], 1);
+            foreach (new APCUIterator('/:committed$/') as $key => $_) {
+                apcu_delete($key);                    // evicted, the entry is still there
+            }
+            $steps['lost'] = [$seen(), $written()];
+            Phpad\UpdateBuffer::forDatabase($file, 0.2)->flush($db);
+            $steps['flushed'] = [$seen(), $written()];
+            [$b] = $pads->appendUpdates($id, ['B'], 2);
+            $steps['appended'] = [$seen(), $written()];
+            $pads->flushSoon();                       // the normal scheduled flush (waits one interval)
+            $steps['scheduled'] = [$seen(), $written()];
+            echo json_encode(['a' => $a, 'b' => $b, 'steps' => $steps]);
+            PHP);
+        ['a' => $a, 'b' => $b, 'steps' => $steps] = $r;
+        self::assertGreaterThan($a, $b, 'B got a number above A');
+        self::assertSame([[$a, 'A']], $steps['lost'][0], 'A stays visible after the counter is lost');
+        self::assertSame([], $steps['lost'][1]);
+        self::assertSame([[[$a, 'A']], ['A']], $steps['flushed']);
+        self::assertSame([[[$a, 'A'], [$b, 'B']], ['A']], $steps['appended'], 'B visible, not yet written');
+        self::assertSame([[[$a, 'A'], [$b, 'B']], ['A', 'B']], $steps['scheduled'], 'written by the scheduled flush');
+    }
 }
