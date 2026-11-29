@@ -74,7 +74,14 @@ export function helpView(root) {
         ),
     );
 
-    const editor = createEditor(editorPane, { text, awareness }, { readOnly: true });
+    const editor = createEditor(
+        editorPane,
+        { text, awareness },
+        {
+            readOnly: true,
+            readOnlyReason: 'This guide is a read-only example. Open a new pad to try things out.',
+        },
+    );
     renderInto(preview, guide, { copyButtons: true });
     const scrolling = coupleScrolling(editor, previewPane, () => main.dataset.view === 'split');
     applyView(getView());

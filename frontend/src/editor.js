@@ -27,6 +27,7 @@ import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data'; // each language's parser loads only when a code block uses it
 import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+import { toast } from './dom.js';
 
 const theme = EditorView.theme({
     '&': { height: '100%', backgroundColor: 'var(--surface)', color: 'var(--text)' },
@@ -79,9 +80,10 @@ function codeLanguage(info) {
 /**
  * @param {HTMLElement} parent
  * @param {import('./sync.js').PadSync} sync
- * @param {{readOnly: boolean, onPaste?: (files: File[]) => void, onFormat?: () => void}} options
+ * @param {{readOnly: boolean, onPaste?: (files: File[]) => void, onFormat?: () => void, readOnlyReason?: string}} options
+ *   readOnlyReason: shown when someone tries to type into a read-only editor
  */
-export function createEditor(parent, sync, { readOnly, onPaste, onFormat }) {
+export function createEditor(parent, sync, { readOnly, onPaste, onFormat, readOnlyReason }) {
     const undoManager = new Y.UndoManager(sync.text);
     const view = new EditorView({
         parent,
@@ -114,6 +116,10 @@ export function createEditor(parent, sync, { readOnly, onPaste, onFormat }) {
                 EditorState.readOnly.of(readOnly),
                 EditorView.editable.of(!readOnly),
                 EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
+                // read-only, the text could not even take the focus: typing went to the page and nothing
+                // told the person why. Focusable, an attempt to type explains it.
+                readOnly ? EditorView.contentAttributes.of({ tabindex: '0', 'aria-readonly': 'true' }) : [],
+                readOnly && readOnlyReason ? blockedEditNotice(readOnlyReason) : [],
                 EditorView.domEventHandlers({
                     paste(event) {
                         const files = pastedImages(event.clipboardData);
@@ -143,6 +149,36 @@ export function createEditor(parent, sync, { readOnly, onPaste, onFormat }) {
 }
 
 const undoManagers = new WeakMap();
+
+/** Keys that would change the text: characters, Enter, Backspace, Delete, and cut, paste, undo, redo. */
+function isEditKey(e) {
+    if (e.ctrlKey || e.metaKey) return ['v', 'x', 'z', 'y'].includes(e.key.toLowerCase());
+    return e.key.length === 1 || ['Enter', 'Backspace', 'Delete'].includes(e.key);
+}
+
+/** A notice when someone tries to change a read-only text, at most every few seconds. */
+function blockedEditNotice(reason) {
+    let shownAt = 0;
+    const tell = () => {
+        if (Date.now() - shownAt < 4000) return; // as long as the toast stays
+        shownAt = Date.now();
+        toast(reason);
+    };
+    return EditorView.domEventHandlers({
+        keydown(e) {
+            if (isEditKey(e)) tell();
+            return false;
+        },
+        paste() {
+            tell();
+            return false;
+        },
+        drop() {
+            tell();
+            return false;
+        },
+    });
+}
 
 /**
  * Applies {from, remove, insert} edits (ascending, positions in the current text) as one change that

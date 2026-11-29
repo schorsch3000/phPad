@@ -322,6 +322,7 @@ export function padView(root, me, padId) {
             () => {
                 editor = createEditor(editorPane, sync, {
                     readOnly: !canWrite,
+                    readOnlyReason: 'You can only read this pad. Log in (top right) to edit it.',
                     onPaste: canUpload ? upload : explainNoUpload,
                     onFormat: canWrite ? formatPad : undefined,
                 });

@@ -116,3 +116,28 @@ test('removing a password also stops live updates on connections opened with it'
     await bob.page.keyboard.type('x');
     await expect(bob.page.getByLabel('Password')).toBeVisible({ timeout: 10_000 });
 });
+
+test('typing where one cannot edit explains why', async ({ browser }) => {
+    const writer = await newUser(browser, 'Writer');
+    await login(writer.page, 'user');
+    const path = await createPad(writer.page);
+
+    const reader = await newUser(browser, 'Reader');
+    await reader.page.goto(path); // public-read: reading needs no login
+    await reader.page.locator('.cm-content').click();
+    await reader.page.keyboard.type('x');
+    await expect(reader.page.getByRole('status').filter({ hasText: 'Log in' })).toBeVisible();
+    expect(await reader.page.evaluate(() => window.phpadSync.text.toString())).toBe('');
+
+    await reader.page.goto('/help');
+    await reader.page.locator('.cm-content').click();
+    await reader.page.keyboard.press('Enter');
+    await expect(reader.page.getByRole('status').filter({ hasText: 'read-only example' })).toBeVisible();
+    // moving around and selecting is not editing
+    const toasts = reader.page.locator('.toast');
+    await expect(toasts).toHaveCount(0, { timeout: 6000 });
+    await reader.page.keyboard.press('ArrowDown');
+    await reader.page.keyboard.press('ControlOrMeta+a');
+    await reader.page.keyboard.press('ControlOrMeta+c');
+    await expect(toasts).toHaveCount(0);
+});
