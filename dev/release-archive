@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Builds the release archive dist/phPad-<version>.tar.gz (plus .sha256): exactly what dev/deploy puts on a
+# server, app/ and htdocs/ with the built frontend, under phPad-<version>/. Unpacked next to an app_data/
+# folder, it is a complete installation (see docs/installation.md). Needs Node.js and npm, like a deploy.
+#
+#   dev/release-archive 0.2.0
+#
+# Only files git tracks go in, plus the build output htdocs/assets/, so nothing local (notes, logs,
+# dev/deploy.env) can end up in a release. Sorted, with fixed owner and time, so the same commit gives
+# the same archive.
+set -euo pipefail
+
+VERSION="${1:?usage: dev/release-archive <version>, e.g. 0.2.0}"
+VERSION="${VERSION#v}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NAME="phPad-$VERSION"
+DIST="$ROOT/dist"
+
+# a release is a commit: its sources, built with the commit as build id
+if [ -n "$(git -C "$ROOT" status --porcelain -- app htdocs frontend package.json package-lock.json)" ] && [ -z "${ALLOW_DIRTY:-}" ]; then
+    echo "app/, htdocs/ or frontend/ have uncommitted changes; commit them, or set ALLOW_DIRTY=1" >&2
+    exit 1
+fi
+PHPAD_BUILD_ID="$(git -C "$ROOT" rev-parse HEAD)" make -C "$ROOT" --no-print-directory build
+test -f "$ROOT/htdocs/assets/manifest.json" || { echo "the frontend build is missing" >&2; exit 1; }
+
+mkdir -p "$DIST"
+files="$(mktemp)"
+trap 'rm -f "$files"' EXIT
+{
+    git -C "$ROOT" ls-files -z app htdocs
+    (cd "$ROOT" && find htdocs/assets -type f -print0)
+} | sort -z -u > "$files"
+
+# the commit's time, so rebuilding the same commit gives the same bytes
+mtime="@$(git -C "$ROOT" log -1 --format=%ct)"
+tar -C "$ROOT" --null -T "$files" \
+    --transform "s,^,$NAME/," \
+    --sort=name --owner=0 --group=0 --numeric-owner --mtime="$mtime" \
+    --mode='u+rwX,go+rX,go-w' \
+    -cf - | gzip -n -9 > "$DIST/$NAME.tar.gz"
+(cd "$DIST" && sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
+
+echo "$DIST/$NAME.tar.gz ($(du -h "$DIST/$NAME.tar.gz" | cut -f1), $(tr -cd '\0' < "$files" | wc -c) files)"

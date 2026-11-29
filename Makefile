@@ -64,6 +64,9 @@ down: ## stop the local stack
 deploy: ## build the frontend and copy htdocs/ and app/ to the server (DEPLOY_HOST, DEPLOY_DIR)
 	dev/deploy
 
+release-archive: ## dist/phPad-<version>.tar.gz: app/ and htdocs/ with the built frontend (version: the tag on HEAD)
+	dev/release-archive "$$(git describe --tags --exact-match)"
+
 # --- checks (never change source files) -------------------------------------------
 
 check: analyse format-check test ## everything: static analysis, format check, all tests

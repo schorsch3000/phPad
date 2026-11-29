@@ -18,6 +18,7 @@ make test-js        # Node tests of the browser's sync logic (tests/js/)
 make test-e2e       # Playwright, starts its own stack on :8181;  npx playwright test -g "presenter" for one
 make fix            # applies Rector, then formats (pretty-php for PHP, Prettier for the rest)
 make deploy         # build, then rsync app/ and htdocs/ to DEPLOY_DIR (see Installation)
+make release-archive  # dist/phPad-<version>.tar.gz for the tag on HEAD (CI does this for releases)
 ```
 
 - `make check` never changes source files (`test-e2e` rebuilds `htdocs/assets`, which is not in git). After editing code, run `make fix` before committing, or the pre-commit hook fails on `rector-check` / `format-check`.
@@ -66,10 +67,11 @@ All as a normal user, with no root needed once the packages are installed (`ngin
 
 ## CI
 
-GitHub Actions on `schorsch3000/phpad`, two workflows:
+GitHub Actions on `schorsch3000/phpad`, three workflows:
 
 - `ci.yml`:
     - `php`: `make lint-php stan rector-check format-check-php test-php`
     - `frontend`: `make eslint format-check-js test-js build`
     - `e2e`: installs nginx, nchan, PHP-FPM and Chromium, runs `make test-e2e` as a normal user, and uploads the Playwright report when it fails
 - `docker.yml`: builds the image, runs `docker/smoke-test.sh` against it, and pushes `ghcr.io/<owner>/phpad` (amd64 + arm64) from main and version tags
+- `release.yml`: on a version tag `v1.2.3`, builds `phPad-1.2.3.tar.gz` with `dev/release-archive` and publishes it with its `.sha256` as a GitHub release, the tag's CHANGELOG section as notes (relative links rewritten to the files at the tag). The archive holds what `dev/deploy` copies: the files git tracks in `app/` and `htdocs/`, plus the built `htdocs/assets/`. It is reproducible: sorted, fixed owner and time, and the commit as the frontend's build id (`PHPAD_BUILD_ID`); the script refuses uncommitted changes in the sources (`ALLOW_DIRTY=1` overrides)

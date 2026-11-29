@@ -1,0 +1,47 @@
+name: Release
+
+# On a version tag (v1.2.3): builds phPad-1.2.3.tar.gz with dev/release-archive (what dev/deploy puts on a
+# server: app/ and htdocs/ with the built frontend) and publishes it with its .sha256 as a GitHub release,
+# with the tag's section of CHANGELOG.md as the release notes. The Docker image comes from docker.yml.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the archive
+        run: dev/release-archive "${GITHUB_REF_NAME#v}"
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          # the section "## v1.2.3 (date)" up to the next "## "; relative links point to the files at this tag
+          awk -v tag="$GITHUB_REF_NAME" '
+            /^## / { if (found) exit; if (index($0, "## " tag " ") == 1 || $0 == "## " tag) { found = 1; next } }
+            found' CHANGELOG.md \
+            | sed -E "s#\]\((docs/[^)]*|LICENSE|CHANGELOG.md)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)#g" \
+            > notes.md
+          test -s notes.md || echo "See CHANGELOG.md." > notes.md
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # a re-run (or a tag moved and pushed again) replaces the files of the existing release
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+              --title "phPad ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          fi

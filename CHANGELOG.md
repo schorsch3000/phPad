@@ -39,6 +39,7 @@ On a Raspberry Pi 3 with 60 people typing, 99 % of edits reach the others within
 - Ctrl+A in the editor selects its text, not the whole page.
 - Open tabs give the server back edits it lost in a crash or power cut: after a reconnect, a tab sends what the server is missing.
 - Settings: `send_delay_ms` (Docker: `PHPAD_SEND_DELAY_MS`); `PHPAD_WRITE_BUFFER_SECONDS` and `PHPAD_CONFIG_CACHE_SECONDS` also work in Docker; `NCHAN_PUB_SOCKET` publishes to nchan over a Unix socket (the Docker image does).
+- **Release archive:** every release on GitHub comes with `phPad-<version>.tar.gz`, the ready-built `app/` and `htdocs/` for installing without Node.js (see [docs/installation.md](docs/installation.md#1-copy-the-files)).
 - The documentation is reorganised: a short README, everything else by topic in [docs/](docs/README.md).
 
 ### Performance

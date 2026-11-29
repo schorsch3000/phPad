@@ -17,8 +17,9 @@ const manifest = {
         build.onStart(() => rmSync(outdir, { recursive: true, force: true }));
         build.onEnd((result) => {
             if (result.errors.length) return;
-            // a new id per build: browsers see that a deploy happened and reload (see app/src/App.php)
-            const files = { build: randomUUID() };
+            // a new id per build: browsers see that a deploy happened and reload (see app/src/App.php).
+            // PHPAD_BUILD_ID fixes it (dev/release-archive uses the commit), so a release can be rebuilt byte for byte.
+            const files = { build: process.env.PHPAD_BUILD_ID || randomUUID() };
             for (const [file, meta] of Object.entries(result.metafile.outputs)) {
                 if (meta.entryPoint === 'frontend/src/main.js') {
                     files.js = basename(file);

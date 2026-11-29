@@ -29,7 +29,18 @@ With this layout phPad finds everything on its own. If your folders live elsewhe
 
 ## 1. Copy the files
 
-From a checkout of this repository, on your own machine:
+**From a release:** every release on GitHub has `phPad-<version>.tar.gz` (and its `.sha256`): `app/` and `htdocs/` with the built frontend, exactly what a deploy copies, so no Node.js is needed. Unpack it and put both folders next to `app_data/`:
+
+```bash
+sha256sum -c phPad-0.2.0.tar.gz.sha256
+tar xzf phPad-0.2.0.tar.gz
+rsync -a --delete phPad-0.2.0/app/ /home/user/domains/pad.example.com/app/
+rsync -a --delete phPad-0.2.0/htdocs/ /home/user/domains/pad.example.com/htdocs/
+```
+
+Updates work the same way: `app/` first, then `htdocs/`; `app_data/` is never part of the archive.
+
+**From a checkout** of this repository, on your own machine:
 
 ```bash
 cat > dev/deploy.env <<'EOF'
