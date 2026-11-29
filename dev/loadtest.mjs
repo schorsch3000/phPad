@@ -10,7 +10,8 @@
 //   PHPAD_URL=https://pads.example.com PHPAD_PASSWORD=… [PHPAD_ADMIN_PASSWORD=…] node dev/loadtest.mjs [stages]
 //
 // stages: comma-separated "people" or "people x pads", default 5,10,20,40,80,150,150x15.
-// The admin password, if given, is used to delete the test pads afterwards.
+// The admin password, if given, is used to delete the test pads afterwards. BATCH_MS: the batch window
+// (default 100). RESULT_JSON=1: also print each stage's results as one JSON line.
 
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -256,6 +257,7 @@ async function runStage({ people, pads }, auth, createdPads) {
     const crowd = Array.from({ length: people }, (_, i) => new Person(stage, padIds[i % pads], i, auth));
     await Promise.all(crowd.map((p) => p.listen()));
     const started = now();
+    const from = Date.now() / 1000;
     const typing = crowd.map((p) => p.type());
 
     // abort early if things go bad
@@ -270,6 +272,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         if (aborted) break;
     }
     crowd.forEach((p) => (p.running = false));
+    const to = Date.now() / 1000;
     await Promise.all(typing);
     await Promise.all(crowd.map((p) => p.flushAll()));
     await sleep(3000); // let the last messages arrive
@@ -295,6 +298,8 @@ async function runStage({ people, pads }, auth, createdPads) {
         divergedAfterCatchUp,
         aborted,
         chars: crowd[0].text.length,
+        from,
+        to,
     };
 }
 
@@ -342,6 +347,9 @@ async function main() {
                 'diverged after catch-up': r.divergedAfterCatchUp,
             };
             rows.push(row);
+            // RESULT_JSON=1: one machine-readable line per stage, with the typing window as Unix times
+            // (to match with resource samples taken on the server)
+            if (process.env.RESULT_JSON) console.log('RESULT ' + JSON.stringify({ ...row, from: r.from, to: r.to }));
             console.log(r.aborted ? `ABORTED (${r.aborted})` : 'done');
             if (r.stage.errors.length) {
                 const counts = {};
