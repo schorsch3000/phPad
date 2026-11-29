@@ -33,27 +33,31 @@ const SERIES = {
     dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
 };
 
-/** Mermaid's "base" theme in phPad's colors: the accent for shapes, the page's text and line colors. */
+/** phPad's colors for drawings: the page's background, text and lines, the accent for shapes. */
+const COLORS = {
+    dark: {
+        bg: '#18181b',
+        text: '#fafafa',
+        muted: '#a1a1aa',
+        box: '#2b2d4a',
+        border: '#b0b3d6',
+        alt: '#27272a',
+        note: '#3f3a1e',
+    },
+    light: {
+        bg: '#ffffff',
+        text: '#18181b',
+        muted: '#52525b',
+        box: '#ecedf7',
+        border: '#474a8a',
+        alt: '#f4f4f5',
+        note: '#fef9c3',
+    },
+};
+
+/** Mermaid's "base" theme in phPad's colors. */
 function themeVariables(isDark) {
-    const c = isDark
-        ? {
-              bg: '#18181b',
-              text: '#fafafa',
-              muted: '#a1a1aa',
-              box: '#2b2d4a',
-              border: '#b0b3d6',
-              alt: '#27272a',
-              note: '#3f3a1e',
-          }
-        : {
-              bg: '#ffffff',
-              text: '#18181b',
-              muted: '#52525b',
-              box: '#ecedf7',
-              border: '#474a8a',
-              alt: '#f4f4f5',
-              note: '#fef9c3',
-          };
+    const c = COLORS[isDark ? 'dark' : 'light'];
     const series = SERIES[isDark ? 'dark' : 'light'];
     return {
         darkMode: isDark,
@@ -116,7 +120,16 @@ async function renderMermaid(source) {
 async function renderGraphviz(source) {
     vizLoad ??= import('@viz-js/viz').then((m) => m.instance());
     const viz = await vizLoad;
-    const result = viz.render(source, { format: 'svg' });
+    // defaults like Graphviz's -G/-N/-E options: what the diagram sets itself wins. Without them it is
+    // black on white, also in dark mode
+    const c = COLORS[dark() ? 'dark' : 'light'];
+    const font = { fontname: 'Fira Sans', fontcolor: c.text };
+    const result = viz.render(source, {
+        format: 'svg',
+        graphAttributes: { ...font, bgcolor: 'transparent', color: c.muted },
+        nodeAttributes: { ...font, color: c.border, fillcolor: c.box, style: 'filled' },
+        edgeAttributes: { ...font, color: c.muted },
+    });
     if (result.status !== 'success') {
         throw new Error(result.errors.map((e) => e.message).join('\n') || 'Graphviz could not draw this');
     }

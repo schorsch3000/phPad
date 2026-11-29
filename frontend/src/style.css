@@ -911,12 +911,6 @@ button.avatar {
     max-width: 100%;
     height: auto;
 }
-/* Graphviz draws black on white: in dark mode it gets a light card instead of a black-on-black drawing */
-.markdown .diagram[data-diagram='graphviz'][data-rendered] svg {
-    background: #fff;
-    border-radius: 6px;
-    padding: 8px;
-}
 .markdown .diagram.diagram-error pre,
 .markdown .diagram-source {
     text-align: left;
