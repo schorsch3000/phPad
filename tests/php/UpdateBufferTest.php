@@ -62,6 +62,23 @@ final class UpdateBufferTest extends TestCase
         self::assertSame([true, true, 1, ['stored', 'one', 'two'], true, ['stored', 'one', 'two'], true], $r);
     }
 
+    public function testAFlushStoresOneRowPerPad(): void
+    {
+        $r = $this->php(<<<'PHP'
+            $a = $pads->create(1);
+            $b = $pads->create(1);
+            $seqs = [];
+            foreach (['a1', 'b1', 'a2', 'a3', 'b2'] as $u) {
+                $seqs[$u] = $pads->appendUpdates($u[0] === 'a' ? $a : $b, [$u], 1)[0];
+            }
+            Phpad\UpdateBuffer::forDatabase($file, 0.2)->flush($db);
+            $rows = (int) $db->query('SELECT count(*) FROM updates')->fetchColumn();
+            $loaded = fn($id) => array_map(fn($u) => [$u['seq'], base64_decode($u['data'])], $stored->load($id)['updates']);
+            echo json_encode([$rows, $loaded($a) === [[$seqs['a1'], 'a1'], [$seqs['a2'], 'a2'], [$seqs['a3'], 'a3']], $loaded($b) === [[$seqs['b1'], 'b1'], [$seqs['b2'], 'b2']]]);
+            PHP);
+        self::assertSame([2, true, true], $r);
+    }
+
     public function testCheckpointsAndDeletesFlushFirst(): void
     {
         $r = $this->php(<<<'PHP'

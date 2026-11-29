@@ -18,9 +18,9 @@ final class Housekeeping
         $presentations->purge($now);
 
         // checkpoints are thinned when a new one is added; this catches pads nobody edits any more
-        $select = $db->prepare('SELECT id, created_at FROM checkpoints WHERE pad_id = ?');
+        $select = $db->prepare('SELECT id, created_at FROM checkpoints WHERE pad = ?');
         $delete = $db->prepare('DELETE FROM checkpoints WHERE id = ?');
-        $padIds = $db->prepare('SELECT id FROM pads');
+        $padIds = $db->prepare('SELECT num FROM pads');
         $padIds->execute();
         foreach ($padIds->fetchAll(PDO::FETCH_COLUMN) as $padId) {
             $select->execute([$padId]);

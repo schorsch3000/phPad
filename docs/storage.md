@@ -13,8 +13,8 @@ Everything lives in one SQLite file, `app_data/phpad.sqlite`, plus `uploads/` fo
     - A shutdown function rolls back a transaction a request left open (a fatal error or the time limit inside `BEGIN`), so the worker's next request does not start inside it while holding the write lock.
     - CLI scripts and the tests use ordinary connections.
 - **Checkpoints after the response:** SQLite's automatic WAL checkpoint runs inside the commit that crosses the limit, so one unlucky request waited for copying the WAL into the database file. Under PHP-FPM it is only a backstop at 10000 pages; about every 200th POST sends its response first (`fastcgi_finish_request()`) and then runs `PRAGMA wal_checkpoint(PASSIVE)` (`Db::checkpointSometimes()`).
-- **1 KB pages** for new databases: each commit appends every page it changed to the WAL, about five for a stored keystroke batch (table, index, `sqlite_sequence`), so 4 KB pages meant about 22 KB written per edit. An existing database keeps its page size; `VACUUM` outside WAL mode would change it.
-- **Migrations** (`app/migrations/NNN_name.sql`) only add; they never drop data. A schema change goes in a new numbered file. With APCu, the migration check (a `glob()` plus a SELECT) runs once per database file (inode) and migrations folder (mtime) instead of on every request. A deploy that adds a migration changes the folder's mtime; a folder changed within the last two seconds is not trusted yet, because mtime has whole seconds and another file may follow in the same second.
+- **1 KB pages** for new databases: each commit appends every page it changed to the WAL, about five for a stored update row (table, index, `sqlite_sequence`), so 4 KB pages meant about 22 KB written per edit (before updates were stored in batches). An existing database keeps its page size; `VACUUM` outside WAL mode would change it.
+- **Migrations** (`app/migrations/NNN_name.sql`) never lose data: a table that changes shape is rebuilt with its rows copied over (`003_update_batches.sql`). A schema change goes in a new numbered file. With APCu, the migration check (a `glob()` plus a SELECT) runs once per database file (inode) and migrations folder (mtime) instead of on every request. A deploy that adds a migration changes the folder's mtime; a folder changed within the last two seconds is not trusted yet, because mtime has whole seconds and another file may follow in the same second.
 - `pads.updated_at` is written at most once a minute per pad.
 - Bind integers with `PDO::PARAM_INT` when comparing against an expression without column affinity (`COALESCE(...)`, `MAX(...)`): `execute([...])` binds strings, and SQLite then compares as text.
 
@@ -27,7 +27,7 @@ With APCu, `app/src/UpdateBuffer.php` keeps new updates in APCu instead of commi
 - **Append:** under a short APCu lock, the next numbers come from an APCu counter, each update is stored as its own entry, then the "committed" counter is raised. The POST publishes and answers without touching SQLite.
 - **Numbers** stay global and are never reused: the buffer reserves them in blocks of 1,000,000 in `sqlite_sequence`, so after an APCu restart counting continues above every number given out before, including lost ones.
 - **Reading** (`PadStore::load()`): first the committed counter, then the pad's buffered entries up to it, then SQLite as before, merged by seq. A flush commits to SQLite before it removes entries from APCu, so an entry is always in one of the two places a reader looks, and readers see a prefix of the numbers (a writer stores its entries before it raises the counter).
-- **Flush:** after any response, if updates are waiting, the first request takes the job (an APCu flag), waits 2 s (`PHPAD_WRITE_BUFFER_SECONDS`), writes everything in one transaction (`INSERT OR IGNORE` with the explicit numbers; updates of pads deleted meanwhile are dropped) and repeats while more arrive, for at most 10 rounds. Because any request does this, a periodic request (Docker's health check every 30 s, a cron job with curl) writes back what a writer's job left. Checkpoints and pad deletes flush first.
+- **Flush:** after any response, if updates are waiting, the first request takes the job (an APCu flag), waits 2 s (`PHPAD_WRITE_BUFFER_SECONDS`), writes everything in one transaction, one row per pad (`INSERT OR IGNORE` with the explicit numbers; updates of pads deleted meanwhile are dropped) and repeats while more arrive, for at most 10 rounds. Because any request does this, a periodic request (Docker's health check every 30 s, a cron job with curl) writes back what a writer's job left. Checkpoints and pad deletes flush first.
 - **Flush now:** a request with the header `X-Phpad-Flush` writes everything waiting before it answers (`PadStore::flushNow()`). The Docker entrypoint sends one before it stops PHP-FPM. Harmless from anywhere: with nothing buffered it costs two APCu reads.
 - **APCu full:** the updates go straight to SQLite, under the lock and with their numbers.
 - **Locks** are APCu entries that expire after 60 s, so a lock whose holder died is freed. That is longer than anything done while holding one (a flush, or an append that writes to SQLite, each of which can wait 5 s for the database): a lock expiring under a live holder would hand out the same numbers twice. A request that cannot get a lock within 10 s answers 503, and the browser retries.
@@ -48,10 +48,10 @@ These are the server's losses. After a reconnect, every tab that may edit waits 
 ## Data model
 
 ```sql
-pads          (id TEXT PRIMARY KEY, title TEXT, created_at INT, updated_at INT)
-updates       (seq INTEGER PRIMARY KEY AUTOINCREMENT, pad_id TEXT, data BLOB, created_at INT)
-              -- index (pad_id, seq)
-checkpoints   (id INTEGER PRIMARY KEY, pad_id TEXT, upto_seq INT, state BLOB, text TEXT,
+pads          (id TEXT PRIMARY KEY, num INT UNIQUE, title TEXT, created_at INT, updated_at INT)
+updates       (seq INTEGER PRIMARY KEY AUTOINCREMENT, pad INT, data BLOB, parts BLOB NULL, created_at INT)
+              -- index (pad, seq)
+checkpoints   (id INTEGER PRIMARY KEY, pad INT, upto_seq INT, state BLOB, text TEXT,
                kind TEXT,            -- 'auto' | 'restore'
                created_at INT)
 uploads       (id TEXT PRIMARY KEY, pad_id TEXT, mime TEXT, bytes INT, created_at INT, expires_at INT NULL)
@@ -61,6 +61,8 @@ counters      (rate limits without APCu)
 schema_version(version INT)
 ```
 
-- A pad's current document is its newest checkpoint `state` plus every `updates` row with `seq > upto_seq` (plus what is still in the write buffer).
+- `updates` and `checkpoints` refer to the pad by `pads.num`, a small integer (a trigger numbers new pads), instead of repeating the 22-character id in every row and index entry. `uploads` and `presentations` keep `pad_id`: they have few rows.
+- An `updates` row is a batch: all updates of one pad from one write-buffer flush, or from one POST without the buffer. `seq` is the number of its last update; `data` holds the updates one after the other, and `parts` per update its distance below `seq` and its length (two 32-bit big-endian numbers), or is NULL for a single update. `PadStore::load()` unpacks them, so the API still returns each update with its own number. One row per update had cost most of the SD card writes: on a Raspberry Pi with 60 people typing, about 680 bytes written per edit of perhaps 50 bytes.
+- A pad's current document is its newest checkpoint `state` plus every update with a number above `upto_seq` (plus what is still in the write buffer). A batch that reaches beyond a checkpoint stays until the next one; `load()` skips the updates in it the checkpoint covers.
 - Deleting a pad removes the rows in all tables and the image files.
 - `AUTOINCREMENT` matters: sequence numbers must never be reused after checkpoints delete updates.

@@ -15,6 +15,12 @@ final readonly class PadStore
     public const string ID_PATTERN = '/^[A-Za-z0-9_-]{22}$/';
 
     /**
+     * Updates and checkpoints refer to their pad by pads.num, a small integer: the 22-character id would be
+     * stored in every row and every index entry.
+     */
+    private const string PAD = '(SELECT num FROM pads WHERE id = ?)';
+
+    /**
      * @param UpdateBuffer|null $buffer with it, updates are kept in APCu and written in batches (see UpdateBuffer)
      */
     public function __construct(
@@ -81,7 +87,7 @@ final readonly class PadStore
             // With $after, the checkpoint is only needed when it covers updates the client has not seen:
             // those updates were deleted when the checkpoint was stored.
             $checkpoint = null;
-            $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad_id = ? AND upto_seq > ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
+            $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad = ' . self::PAD . ' AND upto_seq > ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
             $stmt->execute([$id, $after ?? -1]);
             $row = $stmt->fetch();
             if ($row !== false) {
@@ -89,11 +95,14 @@ final readonly class PadStore
                 $after = (int) $row['upto_seq'];
             }
 
-            $stmt = $this->db->prepare('SELECT seq, data FROM updates WHERE pad_id = ? AND seq > ? ORDER BY seq');
+            // a batch is found by its last update; the ones in it up to $after are skipped below
+            $stmt = $this->db->prepare('SELECT seq, data, parts FROM updates WHERE pad = ' . self::PAD . ' AND seq > ? ORDER BY seq');
             $stmt->execute([$id, $after ?? 0]);
-            $updates = [];
+            $stored = [];
             foreach ($stmt as $row) {
-                $updates[] = ['seq' => (int) $row['seq'], 'data' => base64_encode($row['data'])];
+                foreach ($this->unpackBatch((int) $row['seq'], $row['data'], $row['parts']) as [$seq, $data]) {
+                    $stored[$seq] = $data;
+                }
             }
         } catch (\Throwable $e) {
             $this->db->exec('ROLLBACK');
@@ -101,14 +110,16 @@ final readonly class PadStore
         }
         $this->db->exec('COMMIT');
 
-        if ($pending !== []) {
-            $seen = array_column($updates, 'seq');
-            foreach ($pending as $u) {
-                if ($u['seq'] > ($after ?? 0) && !in_array($u['seq'], $seen, true)) {
-                    $updates[] = ['seq' => $u['seq'], 'data' => base64_encode($u['data'])];
-                }
+        foreach ($pending as $u) {
+            $stored[$u['seq']] ??= $u['data'];
+        }
+        // by sequence number: a batch written straight to SQLite (APCu full) can be stored before an older one
+        ksort($stored);
+        $updates = [];
+        foreach ($stored as $seq => $data) {
+            if ($seq > ($after ?? 0)) {
+                $updates[] = ['seq' => $seq, 'data' => base64_encode($data)];
             }
-            usort($updates, static fn(array $a, array $b): int => $a['seq'] <=> $b['seq']);
         }
 
         return ['title' => $title, 'checkpoint' => $checkpoint, 'updates' => $updates];
@@ -135,15 +146,15 @@ final readonly class PadStore
         }
         $this->db->exec('BEGIN IMMEDIATE');
         try {
-            $stmt = $this->db->prepare('INSERT INTO updates (pad_id, data, created_at) VALUES (?, ?, ?)');
-            $seqs = [];
-            foreach ($updates as $data) {
-                $stmt->bindValue(1, $id);
-                $stmt->bindValue(2, $data, PDO::PARAM_LOB);
-                $stmt->bindValue(3, $now, PDO::PARAM_INT);
-                $stmt->execute();
-                $seqs[] = (int) $this->db->lastInsertId();
+            // one row for all of them, numbered after the highest number ever given out
+            $stmt = $this->db->prepare("SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = 'updates'");
+            $stmt->execute();
+            $first = (int) $stmt->fetchColumn() + 1;
+            $batch = $seqs = [];
+            foreach ($updates as $i => $data) {
+                $batch[] = [$seqs[] = $first + $i, $data];
             }
+            self::insertBatch($this->db, $id, $batch, $now);
             // at most once a minute: the admin list does not need it per keystroke
             $this->db->prepare('UPDATE pads SET updated_at = ? WHERE id = ? AND updated_at < ?')->execute([$now, $id, $now - 60]);
             $this->db->exec('COMMIT');
@@ -164,7 +175,7 @@ final readonly class PadStore
         $this->db->exec('BEGIN IMMEDIATE');
         try {
             // everything is checked against this pad only: sequence numbers are shared by all pads
-            $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad_id = ? ORDER BY upto_seq DESC, id DESC LIMIT 1');
+            $stmt = $this->db->prepare('SELECT id, upto_seq, state FROM checkpoints WHERE pad = ' . self::PAD . ' ORDER BY upto_seq DESC, id DESC LIMIT 1');
             $stmt->execute([$id]);
             $latest = $stmt->fetch() ?: null;
             $latestUpto = $latest === null ? 0 : (int) $latest['upto_seq'];
@@ -178,14 +189,14 @@ final readonly class PadStore
             }
             // it may only cover what this pad has: its remaining updates (stored, or appended to the buffer since
             // the flush above), or what its last checkpoint covered
-            $stmt = $this->db->prepare('SELECT COALESCE(MAX(seq), 0) FROM updates WHERE pad_id = ?');
+            $stmt = $this->db->prepare('SELECT COALESCE(MAX(seq), 0) FROM updates WHERE pad = ' . self::PAD);
             $stmt->execute([$id]);
             $buffered = $this->buffer?->newest($id) ?? 0;
             if ($uptoSeq > max($latestUpto, (int) $stmt->fetchColumn(), $buffered)) {
                 throw new HttpError(400, 'upto_seq is beyond the newest update of this pad');
             }
 
-            $stmt = $this->db->prepare('INSERT INTO checkpoints (pad_id, upto_seq, state, text, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt = $this->db->prepare('INSERT INTO checkpoints (pad, upto_seq, state, text, kind, created_at) VALUES (' . self::PAD . ', ?, ?, ?, ?, ?)');
             $stmt->bindValue(1, $id);
             $stmt->bindValue(2, $uptoSeq, PDO::PARAM_INT);
             $stmt->bindValue(3, $state, PDO::PARAM_LOB);
@@ -195,7 +206,8 @@ final readonly class PadStore
             $stmt->execute();
             $checkpointId = (int) $this->db->lastInsertId();
 
-            $this->db->prepare('DELETE FROM updates WHERE pad_id = ? AND seq <= ?')->execute([$id, $uptoSeq]);
+            // a batch that reaches beyond $uptoSeq stays; load() skips its covered updates, the next checkpoint deletes it
+            $this->db->prepare('DELETE FROM updates WHERE pad = ' . self::PAD . ' AND seq <= ?')->execute([$id, $uptoSeq]);
             $this->db->prepare('UPDATE pads SET title = ?, updated_at = ? WHERE id = ?')->execute([self::titleOf($text), $now, $id]);
             $this->thin($id, $now, $config);
 
@@ -212,7 +224,7 @@ final readonly class PadStore
 
     private function thin(string $id, int $now, Config $config): void
     {
-        $stmt = $this->db->prepare('SELECT id, created_at FROM checkpoints WHERE pad_id = ?');
+        $stmt = $this->db->prepare('SELECT id, created_at FROM checkpoints WHERE pad = ' . self::PAD);
         $stmt->execute([$id]);
         $rows = array_values(array_map(static fn(array $r): array => ['id' => (int) $r['id'], 'created_at' => (int) $r['created_at']], $stmt->fetchAll()));
         $delete = Thinning::toDelete($rows, $now, $config->keepAllDays, $config->dailyDays, $config->weeklyDays);
@@ -227,7 +239,7 @@ final readonly class PadStore
      */
     public function checkpoints(string $id): array
     {
-        $stmt = $this->db->prepare('SELECT id, kind, created_at, text FROM checkpoints WHERE pad_id = ? ORDER BY created_at DESC, id DESC');
+        $stmt = $this->db->prepare('SELECT id, kind, created_at, text FROM checkpoints WHERE pad = ' . self::PAD . ' ORDER BY created_at DESC, id DESC');
         $stmt->execute([$id]);
         $list = [];
         foreach ($stmt as $row) {
@@ -238,7 +250,7 @@ final readonly class PadStore
 
     public function checkpointText(string $id, int $checkpointId): ?string
     {
-        $stmt = $this->db->prepare('SELECT text FROM checkpoints WHERE pad_id = ? AND id = ?');
+        $stmt = $this->db->prepare('SELECT text FROM checkpoints WHERE pad = ' . self::PAD . ' AND id = ?');
         $stmt->execute([$id, $checkpointId]);
         $text = $stmt->fetchColumn();
         return $text === false ? null : (string) $text;
@@ -288,6 +300,53 @@ final readonly class PadStore
     public function flushSoon(): void
     {
         $this->buffer?->flushSoon($this->db);
+    }
+
+    /**
+     * Stores updates of one pad as one row (nothing if the pad was deleted). OR IGNORE: a flush that died
+     * between its commit and removing its entries from APCu writes the same batch again. Call inside a
+     * transaction.
+     *
+     * @param non-empty-list<array{int, string}> $updates sequence number and data, ascending
+     */
+    public static function insertBatch(PDO $db, string $id, array $updates, int $now): void
+    {
+        $last = $updates[count($updates) - 1][0];
+        $parts = null;
+        if (count($updates) > 1) {
+            // per update: how far below the batch's number it is, and its length
+            $parts = '';
+            foreach ($updates as [$seq, $data]) {
+                $parts .= pack('NN', $last - $seq, strlen($data));
+            }
+        }
+        $stmt = $db->prepare('INSERT OR IGNORE INTO updates (seq, pad, data, parts, created_at) SELECT ?, num, ?, ?, ? FROM pads WHERE id = ?');
+        $stmt->bindValue(1, $last, PDO::PARAM_INT);
+        $stmt->bindValue(2, implode('', array_column($updates, 1)), PDO::PARAM_LOB);
+        $stmt->bindValue(3, $parts, $parts === null ? PDO::PARAM_NULL : PDO::PARAM_LOB);
+        $stmt->bindValue(4, $now, PDO::PARAM_INT);
+        $stmt->bindValue(5, $id);
+        $stmt->execute();
+    }
+
+    /**
+     * The updates in a stored batch (see insertBatch()).
+     *
+     * @return list<array{int, string}> sequence number and data
+     */
+    private function unpackBatch(int $seq, string $data, ?string $parts): array
+    {
+        if ($parts === null) {
+            return [[$seq, $data]];
+        }
+        $out = [];
+        $offset = 0;
+        foreach (str_split($parts, 8) as $part) {
+            ['below' => $below, 'length' => $length] = unpack('Nbelow/Nlength', $part) ?: throw new \UnexpectedValueException('Broken update batch');
+            $out[] = [$seq - $below, substr($data, $offset, $length)];
+            $offset += $length;
+        }
+        return $out;
     }
 
     /**

@@ -236,19 +236,21 @@ final readonly class UpdateBuffer
      */
     private function insert(PDO $db, array $rows): void
     {
+        // one row per pad: a row per update cost most of the SD card writes (row and index overhead per update)
+        $byPad = $touched = [];
+        foreach ($rows as [$seq, $pad, $data, $at]) {
+            $byPad[$pad][$seq] = $data;
+            $touched[$pad] = max($touched[$pad] ?? 0, $at);
+        }
         $db->exec('BEGIN IMMEDIATE');
         try {
-            // OR IGNORE: a flush that died between its commit and removing the entries from APCu
-            $insert = $db->prepare('INSERT OR IGNORE INTO updates (seq, pad_id, data, created_at) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM pads WHERE id = ?)');
-            $touched = [];
-            foreach ($rows as [$seq, $pad, $data, $at]) {
-                $insert->bindValue(1, $seq, PDO::PARAM_INT);
-                $insert->bindValue(2, $pad);
-                $insert->bindValue(3, $data, PDO::PARAM_LOB);
-                $insert->bindValue(4, $at, PDO::PARAM_INT);
-                $insert->bindValue(5, $pad);
-                $insert->execute();
-                $touched[$pad] = max($touched[$pad] ?? 0, $at);
+            foreach ($byPad as $pad => $updates) {
+                ksort($updates);
+                $batch = [];
+                foreach ($updates as $seq => $data) {
+                    $batch[] = [$seq, $data];
+                }
+                PadStore::insertBatch($db, (string) $pad, $batch, $touched[$pad]);
             }
             // at most once a minute: the admin list does not need it per keystroke
             $stmt = $db->prepare('UPDATE pads SET updated_at = ? WHERE id = ? AND updated_at < ?');

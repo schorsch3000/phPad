@@ -46,7 +46,7 @@ All as a normal user, with no root needed once the packages are installed (`ngin
 
 - PHP: `declare(strict_types=1)`, PHP 8.4, no runtime Composer dependencies (Composer is dev-only, `vendor/` is never deployed), PHPStan level 8 must stay clean. Namespace `Phpad\`, one class per file in `app/src/` (tiny autoloader in `bootstrap.php`).
 - Handlers throw `HttpError` for error responses; `Http::json()` sends and exits.
-- SQL schema changes go in a new numbered file in `app/migrations/`. Migrations only add; they never drop data.
+- SQL schema changes go in a new numbered file in `app/migrations/`. Migrations never lose data; a table that changes shape is rebuilt with its rows copied over.
 - Channel names are derived on the server, never taken from the client.
 - A new config option needs: `Config` (property, validation, `KNOWN_KEYS`, `toArray()`, `template()` with a comment), and the table in [Configuration](configuration.md).
 - When a Markdown feature is added, add it to `frontend/src/help.md` (the `/help` guide) and to [Writing](writing.md).

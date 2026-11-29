@@ -20,7 +20,7 @@ phPad uses three sibling folders, with the same names in the repo and on the ser
 
 - With this layout no configuration is needed: the defaults are `../app` and `../app_data` relative to the webroot. `PHPAD_APP_DIR` and `PHPAD_DATA_DIR` in the PHP-FPM pool override them. The CLI scripts default to `app_data/` next to `app/`.
 - Everything that changes at runtime, or that is secret, lives in `app_data/`. The config is there too, so a deploy can never overwrite passwords.
-- The database schema is migrated automatically: on the first request after a deploy (guarded by a lock), or with `app/bin/migrate`. Migrations only ever add; they never drop data.
+- The database schema is migrated automatically: on the first request after a deploy (guarded by a lock), or with `app/bin/migrate`. Migrations never lose data; a table that changes shape is rebuilt with its rows copied over.
 - The deploy script (`dev/deploy`, also `make deploy`) builds the frontend, then rsyncs `app/` and then `htdocs/` (with `--delete`) into `DEPLOY_DIR` from `dev/deploy.env` (not committed). It only ever writes to `DEPLOY_DIR/htdocs` and `DEPLOY_DIR/app`.
 
 Repo layout:

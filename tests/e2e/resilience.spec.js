@@ -221,10 +221,12 @@ test('edits the server lost come back from the open tabs when they reconnect', a
     // the server loses everything it had stored for the pad (a crash before the write buffer or the
     // page cache reached the disk), once the edits are in the database file
     await expect
-        .poll(() => sql('SELECT count(*) FROM updates WHERE pad_id = ?', id)[0][0], { timeout: 10_000 })
+        .poll(() => sql('SELECT count(*) FROM updates WHERE pad = (SELECT num FROM pads WHERE id = ?)', id)[0][0], {
+            timeout: 10_000,
+        })
         .toBeGreaterThan(0);
-    sql('DELETE FROM updates WHERE pad_id = ?', id);
-    sql('DELETE FROM checkpoints WHERE pad_id = ?', id);
+    sql('DELETE FROM updates WHERE pad = (SELECT num FROM pads WHERE id = ?)', id);
+    sql('DELETE FROM checkpoints WHERE pad = (SELECT num FROM pads WHERE id = ?)', id);
 
     // the server comes back: the tab reconnects and gives back what the server is missing
     await stopNginx();

@@ -36,7 +36,7 @@ final class PadStoreTest extends TestCase
     public function testMigrationsAreIdempotent(): void
     {
         Db::migrate($this->db, __DIR__ . '/../../app/migrations');
-        self::assertSame(2, $this->countRows('SELECT version FROM schema_version'));
+        self::assertSame(3, $this->countRows('SELECT version FROM schema_version'));
     }
 
     public function testExistingReturnsOnlyPadsThatExist(): void
@@ -108,6 +108,57 @@ final class PadStoreTest extends TestCase
         self::assertNull($this->pads->load($id, $s2)['checkpoint']);
     }
 
+    public function testABurstIsOneRowAndLoadsAsSeparateUpdates(): void
+    {
+        $id = $this->pads->create(self::NOW);
+        [$s1, $s2, $s3] = $this->pads->appendUpdates($id, ['one', 'two', 'three'], self::NOW);
+        self::assertSame(1, $this->countRows('SELECT COUNT(*) FROM updates'));
+        self::assertSame([$s1 + 1, $s1 + 2], [$s2, $s3]);
+        $decoded = static fn(array $updates): array => array_map(static fn(array $u): array => [$u['seq'], base64_decode($u['data'])], $updates);
+        self::assertSame([[$s1, 'one'], [$s2, 'two'], [$s3, 'three']], $decoded($this->pads->load($id)['updates']));
+        // a client that has seen part of the batch gets the rest
+        self::assertSame([[$s3, 'three']], $decoded($this->pads->load($id, $s2)['updates']));
+
+        // a checkpoint in the middle of a batch: the batch stays, its covered updates are not served
+        $this->pads->addCheckpoint($id, $s2, 'S2', 'x', 'auto', self::NOW, $this->config);
+        $loaded = $this->pads->load($id);
+        self::assertSame($s2, $loaded['checkpoint']['upto_seq'] ?? null);
+        self::assertSame([[$s3, 'three']], $decoded($loaded['updates']));
+        $this->pads->addCheckpoint($id, $s3, 'S3', 'x', 'auto', self::NOW, $this->config);
+        self::assertSame(0, $this->countRows('SELECT COUNT(*) FROM updates'));
+    }
+
+    public function testMigrationKeepsPadsUpdatesAndCheckpointsOfTheOldSchema(): void
+    {
+        $old = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $old->exec('PRAGMA foreign_keys = ON');
+        foreach (['001_init', '002_counters'] as $name) {
+            $old->exec((string) file_get_contents(__DIR__ . "/../../app/migrations/$name.sql"));
+        }
+        $old->exec('CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (2)');
+        $a = str_repeat('a', 22);
+        $old->exec("INSERT INTO pads VALUES ('$a', 'Old', 1, 1)");
+        $old->exec("INSERT INTO updates (pad_id, data, created_at) VALUES ('$a', 'u1', 1), ('$a', 'u2', 1), ('$a', 'u3', 1)");
+        $old->exec("INSERT INTO checkpoints (pad_id, upto_seq, state, text, kind, created_at) VALUES ('$a', 1, 'S1', '# Old', 'auto', 1)");
+        $old->exec("UPDATE sqlite_sequence SET seq = 1000003 WHERE name = 'updates'");  // reserved by the write buffer
+
+        Db::migrate($old, __DIR__ . '/../../app/migrations');
+        $pads = new PadStore($old);
+        $loaded = $pads->load($a);
+        self::assertSame(base64_encode('S1'), $loaded['checkpoint']['state'] ?? null);
+        self::assertSame([[2, base64_encode('u2')], [3, base64_encode('u3')]], array_map(static fn(array $u): array => [$u['seq'], $u['data']], $loaded['updates']));
+        self::assertSame(1000004, $pads->appendUpdate($a, 'u4', 2), 'numbering continues above the reserved ones');
+        $b = $pads->create(2);
+        $pads->appendUpdate($b, 'b1', 2);
+        $pads->delete($a);
+        $count = static function (string $sql) use ($old): int {
+            $stmt = $old->prepare($sql);
+            $stmt->execute();
+            return (int) $stmt->fetchColumn();
+        };
+        self::assertSame([1, 0], [$count('SELECT COUNT(*) FROM updates'), $count('SELECT COUNT(*) FROM checkpoints')]);
+    }
+
     public function testCheckpointBoundsAreCheckedPerPadNotGlobally(): void
     {
         $a = $this->pads->create(self::NOW);
@@ -141,7 +192,7 @@ final class PadStoreTest extends TestCase
 
         // the response of the first request got lost; the browser sends the same checkpoint again
         self::assertSame($first, $this->pads->addCheckpoint($a, $a1, 'STATE', 'x', 'auto', self::NOW, $this->config));
-        self::assertSame(1, $this->countRows("SELECT COUNT(*) FROM checkpoints WHERE pad_id = '$a'"));
+        self::assertSame(1, $this->countRows("SELECT COUNT(*) FROM checkpoints WHERE pad = (SELECT num FROM pads WHERE id = '$a')"));
 
         // a different state for the same position (e.g. a restore) is a new checkpoint
         self::assertNotSame($first, $this->pads->addCheckpoint($a, $a1, 'RESTORED', 'y', 'restore', self::NOW, $this->config));
