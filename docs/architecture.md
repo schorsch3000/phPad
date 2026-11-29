@@ -103,7 +103,7 @@ Presentations:
 
 Admin:
 
-- `GET /api/admin/pads` — all pads with title, size and last change.
+- `GET /api/admin/pads[?q=text]` — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match.
 - `DELETE /api/pads/{id}` (admin) — deletes the pad and publishes `{type:"deleted"}`.
 
 Housekeeping: `app/bin/cleanup` (cron), plus a cleanup on about 1 % of requests: removes expired images, thins checkpoints, cleans up ended presentations and expired rate-limit counters.

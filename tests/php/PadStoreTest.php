@@ -159,6 +159,33 @@ final class PadStoreTest extends TestCase
         self::assertSame([1, 0], [$count('SELECT COUNT(*) FROM updates'), $count('SELECT COUNT(*) FROM checkpoints')]);
     }
 
+    public function testSearchFindsTitlesAndTheNewestVersionOnly(): void
+    {
+        $a = $this->pads->create(self::NOW);
+        $s1 = $this->pads->appendUpdate($a, 'x', self::NOW);
+        $this->pads->addCheckpoint($a, $s1, 'S1', "# Apples\n\nold text about bananas", 'auto', self::NOW, $this->config);
+        $s2 = $this->pads->appendUpdate($a, 'y', self::NOW);
+        $this->pads->addCheckpoint($a, $s2, 'S2', "# Apples\n\nnew text about Cherries and 100% juice", 'auto', self::NOW, $this->config);
+        $b = $this->pads->create(self::NOW);  // never saved: no text to search
+
+        $ids = static fn(array $rows): array => array_column($rows, 'id');
+        self::assertSame([$a], $ids($this->pads->search('apples')), 'title, any case');
+        self::assertSame([$a], $ids($this->pads->search('cherries')));
+        self::assertSame([], $ids($this->pads->search('bananas')), 'only in an older version');
+        self::assertSame([$a], $ids($this->pads->search('100%')));
+        self::assertSame([], $ids($this->pads->search('1%0')), '% and _ are not wildcards');
+        self::assertSame('# Apples new text about Cherries and 100% juice', $this->pads->search('cherries')[0]['snippet']);
+        $long = $this->pads->create(self::NOW);
+        $s3 = $this->pads->appendUpdate($long, 'z', self::NOW);
+        $this->pads->addCheckpoint($long, $s3, 'S3', str_repeat('lorem ipsum ', 20) . 'NEEDLE' . str_repeat(' dolor sit', 20), 'auto', self::NOW, $this->config);
+        $snippet = $this->pads->search('needle')[0]['snippet'];
+        self::assertStringStartsWith('…', $snippet);
+        self::assertStringEndsWith('…', $snippet);
+        self::assertStringContainsString('NEEDLE', $snippet);
+        self::assertLessThan(140, mb_strlen($snippet));
+        self::assertNotContains($b, $ids($this->pads->search('text')));
+    }
+
     public function testCheckpointBoundsAreCheckedPerPadNotGlobally(): void
     {
         $a = $this->pads->create(self::NOW);

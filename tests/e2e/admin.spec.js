@@ -100,3 +100,39 @@ test('the start page marks pads that no longer exist and removes them on request
     await expect(user.page.getByRole('button', { name: /missing pad/ })).toBeHidden();
     expect(keep).not.toBe(doomed);
 });
+
+test('admins search pads by title and text', async ({ browser }) => {
+    const user = await newUser(browser, 'User');
+    await login(user.page, 'user');
+    await createPad(user.page);
+    await typeInEditor(user.page, '# Garden plan\n\nPlant the tomatoes in May.');
+    await user.page.evaluate(() => window.phpadSync.checkpoint('auto')); // search reads the saved version
+    await createPad(user.page);
+    await typeInEditor(user.page, '# Shopping\n\nMilk and bread.');
+    await user.page.evaluate(() => window.phpadSync.checkpoint('auto'));
+
+    const admin = await newUser(browser, 'Admin');
+    await login(admin.page, 'admin');
+    await admin.page.goto('/');
+    await admin.page.getByRole('button', { name: 'All pads' }).click();
+    const search = admin.page.getByRole('searchbox', { name: 'Search pads' });
+
+    await search.fill('TOMATOES');
+    const rows = admin.page.locator('.admin-table tbody tr');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Garden plan');
+    await expect(rows.first().locator('.search-snippet mark')).toHaveText('tomatoes');
+
+    await search.fill('shopping');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Shopping');
+
+    await search.fill('nothing like this');
+    await expect(admin.page.getByText('Nothing found.')).toBeVisible();
+    await search.fill('');
+    await expect(rows).not.toHaveCount(0);
+
+    // only admins may search
+    const status = await user.page.evaluate(async () => (await fetch('/api/admin/pads?q=milk')).status);
+    expect(status).toBe(403);
+});

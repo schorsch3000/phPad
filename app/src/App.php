@@ -614,10 +614,17 @@ final readonly class App
 
     // --- admin ----------------------------------------------------------------
 
+    /**
+     * GET /api/admin/pads[?q=text]: all pads, or those whose title or newest saved version contains q.
+     */
     private function adminPads(): never
     {
         $this->requireAdmin();
-        Http::json($this->pads->all());
+        $query = trim((string) filter_input(INPUT_GET, 'q'));
+        if (mb_strlen($query, 'UTF-8') > 200) {
+            throw new HttpError(400, 'Search text too long');
+        }
+        Http::json($query === '' ? $this->pads->all() : $this->pads->search($query));
     }
 
     // --- live events ----------------------------------------------------------

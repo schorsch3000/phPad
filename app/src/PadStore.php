@@ -300,6 +300,49 @@ final readonly class PadStore
     }
 
     /**
+     * Pads whose title or newest saved version contains $query (for admins), newest first, with a piece of
+     * text around the first match. Edits after the newest version are not searched. LIKE ignores case for
+     * ASCII letters only; the snippet search ignores it for all.
+     *
+     * @return list<array{id: string, title: string, created_at: int, updated_at: int, snippet: string}>
+     */
+    public function search(string $query, int $limit = 100): array
+    {
+        $like = '%' . addcslashes($query, '%_\\') . '%';
+        $stmt = $this->db->prepare(
+            "SELECT p.id, p.title, p.created_at, p.updated_at, c.text FROM pads p
+            LEFT JOIN checkpoints c ON c.id = (SELECT id FROM checkpoints WHERE pad = p.num ORDER BY upto_seq DESC, id DESC LIMIT 1)
+            WHERE p.title LIKE :q ESCAPE '\' OR c.text LIKE :q ESCAPE '\'
+            ORDER BY p.updated_at DESC LIMIT :limit",
+        );
+        $stmt->bindValue(':q', $like);
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        return array_values(array_map(static fn(array $r): array => [
+            'id' => $r['id'],
+            'title' => $r['title'],
+            'created_at' => (int) $r['created_at'],
+            'updated_at' => (int) $r['updated_at'],
+            'snippet' => self::snippet((string) $r['text'], $query),
+        ], $stmt->fetchAll()));
+    }
+
+    /**
+     * About 60 characters on each side of the first match, on one line; '' if the text does not contain it.
+     */
+    private static function snippet(string $text, string $query): string
+    {
+        $pos = mb_stripos($text, $query, 0, 'UTF-8');
+        if ($pos === false) {
+            return '';
+        }
+        $start = max(0, $pos - 60);
+        $piece = mb_substr($text, $start, mb_strlen($query, 'UTF-8') + 120, 'UTF-8');
+        $piece = trim((string) preg_replace('/\s+/u', ' ', $piece));
+        return ($start > 0 ? '…' : '') . $piece . ($start + 120 + mb_strlen($query, 'UTF-8') < mb_strlen($text, 'UTF-8') ? '…' : '');
+    }
+
+    /**
      * Deletes the pad; the database cascades to updates, checkpoints, uploads and presentations.
      *
      * @return list<string> upload ids whose files must be removed from disk

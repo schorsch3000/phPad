@@ -1,4 +1,4 @@
-// Admin-only: list all pads and delete them. The server checks the admin role on every call.
+// Admin-only: list all pads, search them, and delete them. The server checks the admin role on every call.
 
 import { api } from '../api.js';
 import { formatTime, h, icon, modal, toast } from '../dom.js';
@@ -21,11 +21,26 @@ export function adminPadsDialog() {
     const count = h('span', { class: 'muted' });
     const content = h('div', {});
     const refresh = h('button', { class: 'btn small', onclick: load }, 'Refresh');
+    const search = h('input', {
+        type: 'search',
+        class: 'input small',
+        placeholder: 'Search titles and text',
+        'aria-label': 'Search pads',
+    });
+    let searchTimer = 0;
+    search.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(load, 250);
+    });
+    let loading = 0;
 
     async function load() {
+        const query = search.value.trim();
+        const mine = ++loading; // an older, slower answer must not replace a newer one
         refresh.disabled = true;
         try {
-            render(await api('/api/admin/pads'));
+            const pads = await api(`/api/admin/pads${query ? `?q=${encodeURIComponent(query)}` : ''}`);
+            if (mine === loading) render(pads, query);
         } catch (err) {
             toast(err.message);
         } finally {
@@ -33,9 +48,12 @@ export function adminPadsDialog() {
         }
     }
 
-    function render(pads) {
-        count.textContent = `${pads.length} pad${pads.length === 1 ? '' : 's'} · titles update when a version is saved`;
-        if (pads.length === 0) return content.replaceChildren(h('p', { class: 'muted' }, 'No pads yet.'));
+    function render(pads, query) {
+        count.textContent = query
+            ? `${pads.length === 100 ? 'First 100' : pads.length} match${pads.length === 1 ? '' : 'es'} · searches each pad's last saved version`
+            : `${pads.length} pad${pads.length === 1 ? '' : 's'} · titles update when a version is saved`;
+        if (pads.length === 0)
+            return content.replaceChildren(h('p', { class: 'muted' }, query ? 'Nothing found.' : 'No pads yet.'));
         content.replaceChildren(
             h(
                 'table',
@@ -58,7 +76,12 @@ export function adminPadsDialog() {
                         const row = h(
                             'tr',
                             {},
-                            h('td', {}, h('a', { href: padPath(pad.id, pad.title) }, pad.title || 'Untitled')),
+                            h(
+                                'td',
+                                {},
+                                h('a', { href: padPath(pad.id, pad.title) }, pad.title || 'Untitled'),
+                                pad.snippet && h('div', { class: 'search-snippet' }, highlight(pad.snippet, query)),
+                            ),
                             h('td', { class: 'muted' }, formatTime(pad.updated_at)),
                             h(
                                 'td',
@@ -86,7 +109,21 @@ export function adminPadsDialog() {
 
     modal(
         'All pads',
-        h('div', { class: 'modal-body scroll' }, h('div', { class: 'toolbar' }, count, refresh), content),
+        h('div', { class: 'modal-body scroll' }, h('div', { class: 'toolbar' }, search, count, refresh), content),
     );
     load();
+}
+
+/** The snippet with each occurrence of the search text marked (as text nodes: nothing is parsed as HTML). */
+function highlight(snippet, query) {
+    const parts = [];
+    const lower = snippet.toLocaleLowerCase();
+    const needle = query.toLocaleLowerCase();
+    let pos = 0;
+    for (let i = lower.indexOf(needle); needle && i !== -1; i = lower.indexOf(needle, pos)) {
+        parts.push(snippet.slice(pos, i), h('mark', {}, snippet.slice(i, i + needle.length)));
+        pos = i + needle.length;
+    }
+    parts.push(snippet.slice(pos));
+    return parts;
 }

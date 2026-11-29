@@ -534,6 +534,24 @@ input {
     border-radius: 8px;
     background: var(--bg);
 }
+.input.small {
+    flex: 1 1 180px;
+    min-width: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--bg);
+    font-size: 14px;
+}
+.search-snippet {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12px;
+}
+.search-snippet mark {
+    color: var(--text);
+}
 .hint {
     color: var(--muted);
     font-size: 12px;
