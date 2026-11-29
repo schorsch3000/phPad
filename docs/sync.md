@@ -42,10 +42,14 @@ Checkpoints (full Yjs state plus plain text) are created by a browser after idle
 
 ## Load test
 
-`dev/loadtest.mjs` simulates people the way the browser behaves: each keeps a real Yjs document and an SSE connection, puts the cursor somewhere and types a burst there. It measures POST latency, the time until a keystroke reaches the others, errors, and whether all documents end equal (live, and after a catch-up).
+`dev/loadtest.mjs` simulates people the way the browser behaves: each keeps a real Yjs document and an SSE connection, puts the cursor somewhere and types a burst there. It measures POST latency, the time until a keystroke reaches the others (from sending, and from the batch's first keystroke), errors, and whether all documents end equal: live, after a catch-up, and for a fresh client that loads each pad from the server alone.
 
 ```bash
 PHPAD_URL=https://pad.example.com PHPAD_PASSWORD=… [PHPAD_ADMIN_PASSWORD=…] node dev/loadtest.mjs 5,20x4,60x6
 ```
 
 Stages are "people" or "people x pads". With the admin password, the test pads are deleted afterwards. Results on a Raspberry Pi: [Benchmark](benchmark.md).
+
+- `BATCH_MS`: how long a person collects keystrokes before sending (the browser's `send_delay_ms`; default 100).
+- `CHECKPOINT_MS`: the first person of each pad saves a version this often, the way the browser does (send own edits, load everything after `syncedSeq`, save state and text covering it), while the others keep typing. That exercises the write-buffer flush, deleting covered updates and catch-up across a version under load. Default 0 (off), so earlier benchmarks stay comparable.
+- `RESULT_JSON=1`: one machine-readable line per stage.

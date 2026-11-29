@@ -11,7 +11,9 @@
 //
 // stages: comma-separated "people" or "people x pads", default 5,10,20,40,80,150,150x15.
 // The admin password, if given, is used to delete the test pads afterwards. BATCH_MS: the batch window
-// (default 100). RESULT_JSON=1: also print each stage's results as one JSON line.
+// (default 100). CHECKPOINT_MS: one person per pad saves a version (checkpoint) this often, like the
+// browser does every minute or two, also while others type (default 0: off). RESULT_JSON=1: also print
+// each stage's results as one JSON line.
 
 import * as Y from 'yjs';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -36,6 +38,7 @@ if (!PASSWORD) {
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
 const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
 const BATCH_MS = Number(process.env.BATCH_MS || 100);
+const CHECKPOINT_MS = Number(process.env.CHECKPOINT_MS || 0);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => performance.now();
 
@@ -79,6 +82,8 @@ class Person {
         this.awareness.setLocalStateField('user', { name: `Load ${index}`, color: '#474a8a', colorLight: '#474a8a33' });
         this.pending = [];
         this.running = true;
+        this.syncedSeq = 0; // like the browser: up to here this person has every update of the pad
+        this.lastCheckpoint = now();
         this.doc.on('update', (update, origin) => {
             if (origin !== 'remote') this.pending.push({ update, at: now() });
         });
@@ -205,6 +210,10 @@ class Person {
                 }
             }
             await this.flush();
+            if (this.savesVersions && CHECKPOINT_MS && now() - this.lastCheckpoint >= CHECKPOINT_MS) {
+                this.lastCheckpoint = now();
+                await this.checkpoint();
+            }
             await sleep(1000 + Math.random() * 2000);
         }
     }
@@ -221,9 +230,56 @@ class Person {
     async catchUp() {
         const res = await fetch(`${BASE}/api/pads/${this.padId}`, { headers: this.headers() });
         if (!res.ok) return;
-        const data = await res.json();
-        if (data.checkpoint) Y.applyUpdate(this.doc, unb64(data.checkpoint.state), 'remote');
-        for (const u of data.updates) Y.applyUpdate(this.doc, unb64(u.data), 'remote');
+        this.apply(await res.json());
+    }
+
+    /** A load's checkpoint and updates; raises syncedSeq like the browser's applyLoad(). */
+    apply(data) {
+        if (data.checkpoint) {
+            Y.applyUpdate(this.doc, unb64(data.checkpoint.state), 'remote');
+            this.syncedSeq = Math.max(this.syncedSeq, data.checkpoint.upto_seq);
+        }
+        for (const u of data.updates) {
+            Y.applyUpdate(this.doc, unb64(u.data), 'remote');
+            this.syncedSeq = Math.max(this.syncedSeq, u.seq);
+        }
+    }
+
+    /**
+     * Saves a version like the browser (PadSync.checkpoint()): own edits first, then everything the
+     * server has after syncedSeq, then this document's state and text, covering syncedSeq. The server
+     * then deletes the updates it covers, while the others keep typing.
+     */
+    async checkpoint() {
+        await this.flushAll();
+        const t0 = now();
+        try {
+            const res = await fetch(`${BASE}/api/pads/${this.padId}?after=${this.syncedSeq}`, {
+                headers: this.headers(),
+            });
+            if (!res.ok) throw new Error(`load HTTP ${res.status}`);
+            this.apply(await res.json());
+            const save = await fetch(`${BASE}/api/pads/${this.padId}/checkpoints`, {
+                method: 'POST',
+                headers: this.headers({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({
+                    upto_seq: this.syncedSeq,
+                    state: b64(Y.encodeStateAsUpdate(this.doc)),
+                    text: this.text.toString(),
+                    kind: 'auto',
+                }),
+            });
+            this.stage.requests += 2;
+            if (save.status === 409)
+                this.stage.checkpointConflicts++; // someone saved a newer one: fine
+            else if (!save.ok)
+                this.stage.errors.push(
+                    `checkpoint HTTP ${save.status} ${(await save.json().catch(() => ({}))).error || ''}`,
+                );
+            else this.stage.checkpointLatency.add(now() - t0);
+        } catch (err) {
+            this.stage.errors.push(`checkpoint ${err.cause?.code || err.message}`);
+        }
     }
 
     stop() {
@@ -240,6 +296,8 @@ async function runStage({ people, pads }, auth, createdPads) {
         busy: 0,
         updateRefs: 0,
         postLatency: new Stats(),
+        checkpointLatency: new Stats(),
+        checkpointConflicts: 0,
         sent: new Map(),
         received: [],
     };
@@ -255,6 +313,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         createdPads.push(id);
     }
     const crowd = Array.from({ length: people }, (_, i) => new Person(stage, padIds[i % pads], i, auth));
+    crowd.slice(0, pads).forEach((p) => (p.savesVersions = true)); // the first person of each pad
     await Promise.all(crowd.map((p) => p.listen()));
     const started = now();
     const from = Date.now() / 1000;
@@ -286,6 +345,13 @@ async function runStage({ people, pads }, auth, createdPads) {
     const diverged = divergedPads();
     await Promise.all(crowd.map((p) => p.catchUp().catch(() => {})));
     const divergedAfterCatchUp = divergedPads();
+    // and someone who opens the pad now: loads it from the server alone (checkpoint plus the updates after it)
+    let freshDiffers = 0;
+    for (const id of padIds) {
+        const fresh = new Person(stage, id, 'fresh', auth);
+        await fresh.catchUp();
+        if (fresh.text.toString() !== crowd.find((p) => p.padId === id).text.toString()) freshDiffers++;
+    }
     const seconds = (now() - started) / 1000;
     return {
         people,
@@ -296,6 +362,7 @@ async function runStage({ people, pads }, auth, createdPads) {
         keystroke: deliveryStats(stage, 'firstKeyAt'),
         diverged,
         divergedAfterCatchUp,
+        freshDiffers,
         aborted,
         chars: crowd[0].text.length,
         from,
@@ -345,6 +412,13 @@ async function main() {
                 '429 update': r.stage.limited.update,
                 diverged: r.diverged,
                 'diverged after catch-up': r.divergedAfterCatchUp,
+                'fresh load differs': r.freshDiffers,
+                ...(CHECKPOINT_MS && {
+                    versions: r.stage.checkpointLatency.values.length,
+                    'version p50': ms(r.stage.checkpointLatency.pct(50)),
+                    'version p99': ms(r.stage.checkpointLatency.pct(99)),
+                    'version 409': r.stage.checkpointConflicts,
+                }),
             };
             rows.push(row);
             // RESULT_JSON=1: one machine-readable line per stage, with the typing window as Unix times
