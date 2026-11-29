@@ -217,6 +217,7 @@ test('code colors: Dracula by default, configurable on the server, and each pers
     await login(alice.page, 'user');
     const path = await createPad(alice.page);
     await alice.page.evaluate(() => window.phpadSync.text.insert(0, '```js\nconst a = 1;\n```\n'));
+    await expect(alice.page.locator('.status')).toContainText('Synced'); // stored before the reload below
     const keyword = alice.page.locator('.preview-pane .hljs-keyword');
     const theme = () => alice.page.evaluate(() => document.documentElement.dataset.codeTheme);
     const keywordColor = () => keyword.evaluate((el) => getComputedStyle(el).color);
