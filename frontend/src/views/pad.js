@@ -22,6 +22,10 @@ const ACCESS_LABEL = {
     private: 'Private',
 };
 
+/** Shown in front of the tab title while someone else edits the pad, until TYPING_SHOWN_FOR ms after their last edit. */
+const TYPING_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const TYPING_SHOWN_FOR = 3000;
+
 export function padView(root, me, padId) {
     let sync = null;
     let editor = null;
@@ -243,9 +247,33 @@ export function padView(root, me, padId) {
             );
             avatars.setAttribute('aria-label', `${states.length} people online`);
         }
+        // While someone else types, a spinner runs in front of the tab title, so a tab in the background
+        // shows that the pad is being edited. In front: the end of a long title gets cut off in the tab bar.
+        let othersTypingUntil = 0;
+        let spinner = null;
+        let frame = 0;
+        function documentTitle() {
+            const title = `${sync.title || 'Untitled'} · phPad`;
+            return spinner ? `${TYPING_FRAMES[frame]} ${title}` : title;
+        }
+        sync.addEventListener('remote-edit', () => {
+            othersTypingUntil = Date.now() + TYPING_SHOWN_FOR;
+            if (spinner) return;
+            // background tabs run timers at most once a second: the spinner then simply turns slower
+            spinner = setInterval(() => {
+                frame = (frame + 1) % TYPING_FRAMES.length;
+                if (Date.now() > othersTypingUntil) {
+                    clearInterval(spinner);
+                    spinner = null;
+                }
+                document.title = documentTitle();
+            }, 150);
+            document.title = documentTitle();
+        });
+        timers.push(() => clearInterval(spinner));
         function renderTitle() {
             titleEl.textContent = sync.title || 'Untitled';
-            document.title = `${sync.title || 'Untitled'} · phPad`;
+            document.title = documentTitle();
             rememberPad(padId, sync.title);
             showTitleInUrl(sync.title);
         }

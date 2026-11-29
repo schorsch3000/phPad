@@ -225,7 +225,10 @@ export class PadSync extends EventTarget {
     handle(msg) {
         switch (msg.type) {
             case 'update':
-                if (msg.client !== clientId) this.replay(msg.client, msg.steps);
+                if (msg.client !== clientId) {
+                    this.replay(msg.client, msg.steps);
+                    this.emit('remote-edit'); // someone else is typing (the pad view shows it in the tab title)
+                }
                 break;
             case 'update-ref': // too large for nchan, fetch it
                 if (msg.client !== clientId) this.catchUp();

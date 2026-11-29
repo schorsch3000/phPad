@@ -618,3 +618,21 @@ test('Ctrl+A in the editor selects its text, also after a click on the line numb
     expect(await selected()).toBe('# Hello\n\nworld');
     await expect(alice.page.locator('.cm-content')).toBeFocused();
 });
+
+test('while someone else types, a spinner runs in front of the tab title', async ({ browser }) => {
+    const alice = await newUser(browser, 'Alice');
+    const bob = await newUser(browser, 'Bob');
+    await login(alice.page, 'user');
+    await login(bob.page, 'user');
+    const path = await createPad(alice.page);
+    await typeInEditor(alice.page, '# Plans');
+    await bob.page.goto(path);
+    await expect(bob.page).toHaveTitle('Plans · phPad');
+    await expect(alice.page).toHaveTitle('Plans · phPad'); // not for your own typing
+
+    await typeInEditor(alice.page, '\n\nmore');
+    await expect(bob.page).toHaveTitle(/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Plans · phPad$/);
+    await expect(alice.page).toHaveTitle('Plans · phPad');
+    // a few seconds after the last edit it stops
+    await expect(bob.page).toHaveTitle('Plans · phPad', { timeout: 10_000 });
+});
