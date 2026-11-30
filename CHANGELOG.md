@@ -1,15 +1,29 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 (2026-11-30)
+
+Several sites on one installation, and a site's own look and name, edited like a pad.
+
+### Before updating
+
+- **Back up `app_data/`** as before every update. The first request adds one small table (migration 004, for the site style); nothing is copied.
+- Nothing else changes for a single site: same config, same nginx setup, and nobody is logged out.
 
 ### New
 
-- **Several sites on one installation:** with `'multitenant' => true` and a list of host names in `app_data/config.php`, each host gets its own folder `app_data/<host>/` with config, database and images. Another name for a site is a symlink to its folder. Unknown hosts get a 404. `check-config`, `migrate` and `cleanup` handle every tenant. See [docs/configuration.md](docs/configuration.md#several-sites-on-one-installation).
-- **Site style:** admins give the site its own colors, fonts and name under "Site style" (start page, or a pad's Admin menu). It looks like a pad with a CSS editor, starts with every variable explained, shows the result while typing, and "Publish" applies it to every open page without reloading it. The last 128 versions are in its history. `?nocustom` on any address shows the site without it. See [docs/features.md](docs/features.md#site-style).
+- **Several sites on one installation:** with `'multitenant' => true` and a list of host names in `app_data/config.php`, each host gets its own folder `app_data/<host>/` with config, database and images. Another name for a site is a symlink to its folder. Unknown hosts get a 404. Logins, live updates and rate limits are separate per site, also when a tenant was made by copying another one's `config.php`. `check-config`, `migrate` and `cleanup` handle every tenant, and the Docker image writes back every tenant's pending edits when it stops. See [docs/configuration.md](docs/configuration.md#several-sites-on-one-installation).
+- **Site style:** admins give the site its own colors, fonts and name under "Site style" (start page, or a pad's Admin menu). It looks like a pad with a CSS editor, starts with every variable explained, shows the result while typing, formats with Prettier and refuses CSS it cannot read, and "Publish" applies it to every open page without reloading it. The last 128 versions are in its history. `?nocustom` on any address shows the site without it. See [docs/features.md](docs/features.md#site-style).
 
 ### Fixed
 
 - `init-config` ignored its options when they came after the data folder (`init-config app_data --access=private`). Options and folder may now come in any order, `--access private` works too, and an invalid value is reported before anything is created.
+
+### For developers
+
+- Every response carries `X-Phpad-Style` (the hash of the site style in use); `GET /api/me` returns it with the title as `style`. New endpoints: `/api/style`, `/api/style/versions[/{id}]`, `/custom/{hash}.css`, the page `/admin/style`. See [docs/architecture.md](docs/architecture.md#endpoints).
+- The CSS variables in `app/templates/custom.css` are now a public interface for site styles: a test keeps them in `style.css`, and renaming one belongs in the changelog.
+- `tests/php/ServesHttp.php` runs phPad in PHP's built-in server (with APCu) for HTTP-level PHPUnit tests with chosen `Host` headers: `MultitenantTest`, `StyleHttpTest`.
+- The history drawer (`versionDrawer()`) and `createEditor()` (a `language` option) are no longer pad-only. `@codemirror/lang-css` is a direct dependency.
 
 ## v0.3.0 (2026-11-29)
 
