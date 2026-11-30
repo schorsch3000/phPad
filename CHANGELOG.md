@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.4.1 (2026-11-30)
+
+A security fix: update soon.
+
+### Before updating
+
+- Nothing to do besides the update. If phPad answers with "phPad is not configured correctly" afterwards, the log says why: `config.php` printed text, most likely because `<?php` is missing at its start. Until v0.4.1, such a config was shown to every visitor, so in that case also change `server_secret` and the passwords.
 
 ### Security
 
