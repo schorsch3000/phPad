@@ -15,7 +15,7 @@ import { PadSync } from '../sync.js';
 import { codeThemePicker, colorModePicker } from '../theme.js';
 import { showTitleInUrl, titleOf } from '../titlehash.js';
 import { setBusyCheck } from '../version.js';
-import { adminPadsDialog, deletePad } from './admin.js';
+import { deletePad, padListDialog } from './admin.js';
 import { historyDrawer } from './history.js';
 import { joinDialog, nameDialog } from './join.js';
 
@@ -88,7 +88,7 @@ export function padView(root, me, padId) {
         const adminMenu =
             me.role === 'admin' &&
             menuButton('Admin ▾', [
-                { label: 'All pads', onSelect: () => adminPadsDialog() },
+                { label: 'All pads', onSelect: () => padListDialog({ canDelete: true }) },
                 { label: 'Site style', onSelect: () => navigate('/admin/style') },
                 {
                     label: 'Delete this pad',
@@ -183,6 +183,14 @@ export function padView(root, me, padId) {
                 ),
                 h('button', { class: 'btn primary', onclick: startPresentation }, icon('present', 14), 'Present'),
                 adminMenu && adminMenu.element,
+                // admins have it in their menu
+                !adminMenu &&
+                    me.can_list &&
+                    h(
+                        'button',
+                        { class: 'btn small ghost', onclick: () => padListDialog({ canDelete: false }) },
+                        'All pads',
+                    ),
                 me.role === 'anon'
                     ? me.access !== 'public' && h('button', { class: 'btn small', onclick: login }, 'Log in')
                     : h('button', { class: 'btn small ghost', onclick: logout }, 'Log out'),

@@ -62,7 +62,7 @@ test('pads, history and images survive a restart of the whole server', async ({ 
     await bob.page.evaluate(() => window.phpadSync.checkpoint('auto'));
     const admin = await newUser(browser, 'Admin');
     await login(admin.page, 'admin');
-    const pads = await admin.page.evaluate(async () => (await fetch('/api/admin/pads')).json());
+    const pads = await admin.page.evaluate(async () => (await fetch('/api/pads/all')).json());
     const titles = Object.fromEntries(pads.map((p) => [p.id, p.title]));
     expect(titles[first.split('/')[2]]).toBe('Kept');
     expect(titles[second.split('/')[2]]).toBe('Fresh');

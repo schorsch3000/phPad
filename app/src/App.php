@@ -246,7 +246,7 @@ final readonly class App
             ['POST', "#^/api/presentations/$id/slide\$#", fn(array $m): never => $this->presentationSlide($m[0])],
             ['POST', "#^/api/presentations/$id/heartbeat\$#", fn(array $m): never => $this->presentationHeartbeat($m[0])],
             ['POST', "#^/api/presentations/$id/end\$#", fn(array $m): never => $this->presentationEnd($m[0])],
-            ['GET', '#^/api/admin/pads$#', fn(array $m): never => $this->adminPads()],
+            ['GET', '#^/api/pads/all$#', fn(array $m): never => $this->allPads()],
             ['GET', "#^/events/pad/$id\$#", fn(array $m): never => $this->subscribePad($m[0])],
             ['GET', "#^/events/presentation/$id\$#", fn(array $m): never => $this->subscribePresentation($m[0])],
         ];
@@ -309,6 +309,7 @@ final readonly class App
             'access' => $this->config->access,
             'can_read' => $this->auth->canRead($this->role),
             'can_write' => $this->auth->canWrite($this->role),
+            'can_list' => $this->auth->canList($this->role),
             'csrf' => $this->auth->csrfToken($this->cookie, $this->now),
             'uploads' => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
             'code_theme' => $this->config->codeTheme,
@@ -689,11 +690,14 @@ final readonly class App
     // --- admin ----------------------------------------------------------------
 
     /**
-     * GET /api/admin/pads[?q=text]: all pads, or those whose title or newest saved version contains q.
+     * GET /api/pads/all[?q=text]: all pads, or those whose title or newest saved version contains q. Who may
+     * see it: 'pad_list' in the config.
      */
-    private function adminPads(): never
+    private function allPads(): never
     {
-        $this->requireAdmin();
+        if (!$this->auth->canList($this->role)) {
+            throw $this->role === Auth::ANON ? new HttpError(401, 'Login required') : new HttpError(403, 'Not allowed to list all pads');
+        }
         $query = trim((string) filter_input(INPUT_GET, 'q'));
         if (mb_strlen($query, 'UTF-8') > 200) {
             throw new HttpError(400, 'Search text too long');

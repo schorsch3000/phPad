@@ -104,6 +104,18 @@ final readonly class Auth
         return $this->config->access !== Config::ACCESS_PRIVATE || $role !== self::ANON;
     }
 
+    /**
+     * May see the list of all pads ('pad_list' in the config). Never more than may read.
+     */
+    public function canList(string $role): bool
+    {
+        return match ($this->config->padList) {
+            Config::PAD_LIST_EVERYONE => $this->canRead($role),
+            Config::PAD_LIST_LOGGED_IN => $role !== self::ANON,
+            default => $role === self::ADMIN,
+        };
+    }
+
     public function canWrite(string $role): bool
     {
         return $this->config->access === Config::ACCESS_PUBLIC || $role !== self::ANON;

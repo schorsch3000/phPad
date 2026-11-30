@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Who sees the list of all pads** is now a setting: `pad_list` in `config.php` (Docker: `PHPAD_PAD_LIST`) is `admins` (the default, as before), `logged-in` (user or admin password) or `everyone` who may read. The others get an "All pads" button on the start page and in the pad, with the list and its search but without delete buttons; deleting stays with admins. See [docs/configuration.md](docs/configuration.md#configphp).
+
+### For developers
+
+- The list moved from `GET /api/admin/pads` to `GET /api/pads/all`; `GET /api/me` has `can_list`.
+
 ## v0.4.1 (2026-11-30)
 
 A security fix: update soon.

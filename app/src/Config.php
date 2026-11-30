@@ -16,6 +16,9 @@ final readonly class Config
     public const string UPLOADS_OFF = 'off';
     public const string UPLOADS_ON = 'on';
     public const string UPLOADS_EXPIRE = 'expire';
+    public const string PAD_LIST_ADMINS = 'admins';
+    public const string PAD_LIST_LOGGED_IN = 'logged-in';
+    public const string PAD_LIST_EVERYONE = 'everyone';
 
     /**
      * Color schemes for code highlighting (defined in frontend/src/style.css). Users can override the default.
@@ -34,6 +37,7 @@ final readonly class Config
         'rate_limits' => true,
         'code_theme' => true,
         'send_delay_ms' => true,
+        'pad_list' => true,
         // only meaningful in the config.php of a multi-tenant installation (Tenants); false is accepted here
         'multitenant' => true,
     ];
@@ -47,6 +51,7 @@ final readonly class Config
         public string $serverSecret,
         public array $passwords,
         public string $uploadMode,
+        public string $padList,
         public int $uploadTtlDays,
         public int $uploadMaxBytes,
         public int $keepAllDays,
@@ -203,6 +208,7 @@ final readonly class Config
             $this->serverSecret,
             $this->passwords,
             $this->uploadMode,
+            $this->padList,
             $this->uploadTtlDays,
             $this->uploadMaxBytes,
             $this->keepAllDays,
@@ -234,6 +240,7 @@ final readonly class Config
             'access' => $this->access,
             'server_secret' => $this->serverSecret,
             'passwords' => $this->passwords,
+            'pad_list' => $this->padList,
             'uploads' => ['mode' => $this->uploadMode, 'ttl_days' => $this->uploadTtlDays, 'max_bytes' => $this->uploadMaxBytes],
             'history' => ['keep_all_days' => $this->keepAllDays, 'daily_days' => $this->dailyDays, 'weekly_days' => $this->weeklyDays],
             'code_theme' => $this->codeTheme,
@@ -283,6 +290,13 @@ final readonly class Config
                     // may additionally list all pads and delete pads
                     'admin' => {$hashes($v['passwords']['admin'])},
                 ],
+
+                // Who sees the list of all pads (with a search over their titles and text):
+                //   'admins'     only admins
+                //   'logged-in'  everyone logged in, with the user or the admin password
+                //   'everyone'   everyone who may read (with 'access' => 'private', that is logged-in only)
+                // Deleting pads stays with admins.
+                'pad_list' => {$e($v['pad_list'])},
 
                 // Image uploads. Uploading always needs a password, whatever 'access' says.
                 'uploads' => [
@@ -371,6 +385,11 @@ final readonly class Config
             throw new \RuntimeException('config: "uploads.mode" must be "off", "on" or "expire"');
         }
 
+        $padList = $data['pad_list'] ?? self::PAD_LIST_ADMINS;
+        if (!in_array($padList, [self::PAD_LIST_ADMINS, self::PAD_LIST_LOGGED_IN, self::PAD_LIST_EVERYONE], true)) {
+            throw new \RuntimeException('config: "pad_list" must be "admins", "logged-in" or "everyone"');
+        }
+
         $history = $data['history'] ?? [];
 
         $codeTheme = $data['code_theme'] ?? 'dracula';
@@ -393,6 +412,7 @@ final readonly class Config
             $secret,
             $passwords,
             $uploadMode,
+            $padList,
             self::positiveInt($uploads, 'ttl_days', 30, 'uploads'),
             self::positiveInt($uploads, 'max_bytes', 5_000_000, 'uploads'),
             self::positiveInt($history, 'keep_all_days', 7, 'history'),

@@ -111,7 +111,7 @@ final class MultitenantTest extends TestCase
         self::assertSame([$b], $this->request('b.test', 'GET', "/api/pads?ids=$a,$b,$copy", headers: $bAuth)['json']['ids']);
         self::assertSame([$copy], $this->request('copy.test', 'GET', "/api/pads?ids=$a,$b,$copy")['json']['ids']);
 
-        $admin = $this->request('b.test', 'GET', '/api/admin/pads', headers: $bAuth);
+        $admin = $this->request('b.test', 'GET', '/api/pads/all', headers: $bAuth);
         self::assertSame(200, $admin['status'], $admin['body']);
         self::assertStringNotContainsString($a, $admin['body']);
         self::assertStringNotContainsString($copy, $admin['body']);
@@ -151,7 +151,7 @@ final class MultitenantTest extends TestCase
             self::assertNull($me['csrf'], $host);
         }
         self::assertSame(401, $this->request('b.test', 'GET', '/api/pads?ids=', headers: $auth)['status']);
-        self::assertSame(403, $this->request('copy.test', 'GET', '/api/admin/pads', headers: $auth)['status']);
+        self::assertSame(401, $this->request('copy.test', 'GET', '/api/pads/all', headers: $auth)['status']);
 
         // the same password logs in on copy.test, with a cookie of its own
         $copyAuth = $this->login('copy.test', 'a-admin');

@@ -1,4 +1,5 @@
-// Admin-only: list all pads, search them, and delete them. The server checks the admin role on every call.
+// The list of all pads with a search, for whom 'pad_list' in the config allows it; admins can also delete
+// pads from it. The server checks both on every call.
 
 import { api } from '../api.js';
 import { formatTime, h, icon, modal, toast } from '../dom.js';
@@ -17,7 +18,8 @@ export async function deletePad(id, title) {
     }
 }
 
-export function adminPadsDialog() {
+/** @param {{canDelete: boolean}} options */
+export function padListDialog({ canDelete }) {
     const count = h('span', { class: 'muted' });
     const content = h('div', {});
     const refresh = h('button', { class: 'btn small', onclick: load }, 'Refresh');
@@ -39,7 +41,7 @@ export function adminPadsDialog() {
         const mine = ++loading; // an older, slower answer must not replace a newer one
         refresh.disabled = true;
         try {
-            const pads = await api(`/api/admin/pads${query ? `?q=${encodeURIComponent(query)}` : ''}`);
+            const pads = await api(`/api/pads/all${query ? `?q=${encodeURIComponent(query)}` : ''}`);
             if (mine === loading) render(pads, query);
         } catch (err) {
             toast(err.message);
@@ -66,7 +68,7 @@ export function adminPadsDialog() {
                         {},
                         h('th', {}, 'Title'),
                         h('th', {}, 'Last change'),
-                        h('th', {}, h('span', { class: 'sr-only' }, 'Actions')),
+                        canDelete && h('th', {}, h('span', { class: 'sr-only' }, 'Actions')),
                     ),
                 ),
                 h(
@@ -83,22 +85,23 @@ export function adminPadsDialog() {
                                 pad.snippet && h('div', { class: 'search-snippet' }, highlight(pad.snippet, query)),
                             ),
                             h('td', { class: 'muted' }, formatTime(pad.updated_at)),
-                            h(
-                                'td',
-                                {},
+                            canDelete &&
                                 h(
-                                    'button',
-                                    {
-                                        class: 'icon-btn ghost danger',
-                                        'aria-label': `Delete ${pad.title || 'Untitled'}`,
-                                        title: 'Delete',
-                                        onclick: async () => {
-                                            if (await deletePad(pad.id, pad.title)) load();
+                                    'td',
+                                    {},
+                                    h(
+                                        'button',
+                                        {
+                                            class: 'icon-btn ghost danger',
+                                            'aria-label': `Delete ${pad.title || 'Untitled'}`,
+                                            title: 'Delete',
+                                            onclick: async () => {
+                                                if (await deletePad(pad.id, pad.title)) load();
+                                            },
                                         },
-                                    },
-                                    icon('trash'),
+                                        icon('trash'),
+                                    ),
                                 ),
-                            ),
                         );
                         return row;
                     }),

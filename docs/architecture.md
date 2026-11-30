@@ -71,7 +71,7 @@ Auth:
 
 - `POST /api/login {password}` — sets the cookie and returns the role.
 - `POST /api/logout`
-- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
+- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, `can_read`, `can_write`, `can_list` (the list of all pads, `pad_list`), the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
 
 Any request with the header `X-Phpad-Flush` first writes back the write buffer (see [Storage](storage.md#write-buffer)).
 
@@ -104,9 +104,10 @@ Presentations:
 - `POST /api/presentations/{pid}/end {token}` — the end button.
 - `GET /api/presentations/{pid}` — the current slide and whether it has ended. Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.
 
+- `GET /api/pads/all[?q=text]` (whom `pad_list` allows: admins by default; 401/403 otherwise) — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match.
+
 Admin:
 
-- `GET /api/admin/pads[?q=text]` — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match.
 - `DELETE /api/pads/{id}` (admin) — deletes the pad and publishes `{type:"deleted"}`.
 - `GET /api/style` (admin) — the style in use (`source` with front matter, `hash`), or the template before the first publish (`hash` empty).
 - `POST /api/style {source, base, force?}` (admin) — publishes. `base` is the hash the editor started from: if another one was published meanwhile, 409 unless `force`. 400 with the reason for front matter it does not accept, over 64 KB or not UTF-8. Returns `{hash, title}`.

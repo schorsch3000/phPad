@@ -111,4 +111,26 @@ final class AuthTest extends TestCase
             self::assertSame($userWrite, $auth->canWrite(Auth::USER), $access);
         }
     }
+
+    public function testWhoSeesTheListOfAllPads(): void
+    {
+        $cases = [
+            // pad_list, access, anon, user, admin
+            ['admins', 'public', false, false, true],
+            ['logged-in', 'public', false, true, true],
+            ['everyone', 'public', true, true, true],
+            ['everyone', 'public-read', true, true, true],
+            ['everyone', 'private', false, true, true],  // never more than may read
+            ['logged-in', 'private', false, true, true],
+        ];
+        foreach ($cases as [$padList, $access, $anon, $user, $admin]) {
+            $case = "$padList / $access";
+            $auth = new Auth(Config::fromArray(['access' => $access, 'server_secret' => str_repeat('x', 32), 'pad_list' => $padList]));
+            self::assertSame($anon, $auth->canList(Auth::ANON), $case);
+            self::assertSame($user, $auth->canList(Auth::USER), $case);
+            self::assertSame($admin, $auth->canList(Auth::ADMIN), $case);
+        }
+        $default = new Auth($this->config([]));
+        self::assertSame([false, false, true], [$default->canList(Auth::ANON), $default->canList(Auth::USER), $default->canList(Auth::ADMIN)], 'admins only by default');
+    }
 }

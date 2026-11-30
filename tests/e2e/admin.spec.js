@@ -1,4 +1,4 @@
-import { createPad, expect, login, newUser, resetConfig, test, typeInEditor } from './helpers.js';
+import { createPad, expect, login, newUser, resetConfig, test, typeInEditor, writeConfig } from './helpers.js';
 
 test.beforeEach(resetConfig);
 
@@ -11,7 +11,7 @@ test('admins list all pads and delete one; people on it see that it is gone', as
 
     // normal users have no admin controls and the API refuses them
     await expect(user.page.getByRole('button', { name: 'Admin ▾' })).toHaveCount(0);
-    const status = await user.page.evaluate(async () => (await fetch('/api/admin/pads')).status);
+    const status = await user.page.evaluate(async () => (await fetch('/api/pads/all')).status);
     expect(status).toBe(403);
 
     const admin = await newUser(browser, 'Admin');
@@ -135,6 +135,30 @@ test('admins search pads by title and text', async ({ browser }) => {
     await expect(rows).not.toHaveCount(0);
 
     // only admins may search
-    const status = await user.page.evaluate(async () => (await fetch('/api/admin/pads?q=milk')).status);
+    const status = await user.page.evaluate(async () => (await fetch('/api/pads/all?q=milk')).status);
     expect(status).toBe(403);
+});
+
+test('with pad_list "logged-in", users get the list of all pads, without delete buttons', async ({ browser }) => {
+    writeConfig({ pad_list: 'logged-in' });
+    const user = await newUser(browser, 'User');
+    await login(user.page, 'user');
+    const path = await createPad(user.page);
+    await typeInEditor(user.page, '# Listed for users');
+    await user.page.evaluate(() => window.phpadSync.checkpoint('auto')); // stores the title on the server
+
+    // in the pad: a button of its own (admins have it in their menu)
+    await user.page.getByRole('button', { name: 'All pads' }).click();
+    const row = user.page.locator('.admin-table tr', { hasText: 'Listed for users' });
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('link', { name: 'Listed for users' })).toHaveAttribute('href', new RegExp(path));
+    await expect(user.page.locator('.admin-table').getByRole('button', { name: /Delete/ })).toHaveCount(0);
+
+    // on the start page too; people who are not logged in get neither
+    await user.page.goto('/');
+    await expect(user.page.getByRole('button', { name: 'All pads' })).toBeVisible();
+    const anon = await newUser(browser, 'Anon');
+    await anon.page.goto('/');
+    await expect(anon.page.getByRole('heading', { name: 'Recently opened' })).toBeVisible();
+    await expect(anon.page.getByRole('button', { name: 'All pads' })).toHaveCount(0);
 });

@@ -5,7 +5,7 @@ import { formatTime, h, icon, toast } from '../dom.js';
 import { forgetPad, getRecent } from '../local.js';
 import { navigate } from '../router.js';
 import { padPath } from '../titlehash.js';
-import { adminPadsDialog } from './admin.js';
+import { padListDialog } from './admin.js';
 import { joinDialog } from './join.js';
 
 export function homeView(root, me) {
@@ -115,7 +115,12 @@ export function homeView(root, me) {
                 h(
                     'div',
                     { class: 'row-8' },
-                    me.role === 'admin' && h('button', { class: 'btn', onclick: () => adminPadsDialog() }, 'All pads'),
+                    me.can_list &&
+                        h(
+                            'button',
+                            { class: 'btn', onclick: () => padListDialog({ canDelete: me.role === 'admin' }) },
+                            'All pads',
+                        ),
                     me.role === 'admin' &&
                         h('button', { class: 'btn', onclick: () => navigate('/admin/style') }, 'Site style'),
                     me.role === 'anon'

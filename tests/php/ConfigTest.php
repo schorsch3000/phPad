@@ -23,6 +23,22 @@ final class ConfigTest extends TestCase
         self::assertSame('nord', $this->config(['code_theme' => 'nord'])->codeTheme);
     }
 
+    public function testPadListDefaultsToAdminsAndIsChecked(): void
+    {
+        self::assertSame('admins', $this->config()->padList);
+        foreach (['admins', 'logged-in', 'everyone'] as $value) {
+            self::assertSame($value, $this->config(['pad_list' => $value])->padList);
+        }
+        foreach (['users', 'all', true, ''] as $bad) {
+            try {
+                $this->config(['pad_list' => $bad]);
+                self::fail('accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                self::assertSame('config: "pad_list" must be "admins", "logged-in" or "everyone"', $e->getMessage());
+            }
+        }
+    }
+
     public function testUnknownCodeThemeIsRejected(): void
     {
         $this->expectExceptionMessage('config: "code_theme" must be one of dracula, github');
