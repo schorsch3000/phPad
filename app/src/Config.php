@@ -138,10 +138,19 @@ final readonly class Config
         if (function_exists('opcache_invalidate')) {
             opcache_invalidate($file, true);
         }
+        // Whatever the file prints is caught and dropped: without "<?php" at the start, PHP prints the whole
+        // file, secret and password hashes included, into the response. Only whitespace is harmless.
+        ob_start();
         try {
             $data = (static fn(string $f): mixed => require $f)($file);
         } catch (\ParseError $e) {
             throw new \RuntimeException("config.php line {$e->getLine()}: {$e->getMessage()}", 0, $e);
+        } finally {
+            $output = (string) ob_get_clean();
+        }
+        if (trim($output) !== '') {
+            // the output is not part of the message: it may be the secret
+            throw new \RuntimeException('config.php printed text instead of only returning the settings: it must start with <?php and print nothing');
         }
         if (!is_array($data)) {
             throw new \RuntimeException('config.php must return an array (return [ ... ];)');

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- A `config.php` without `<?php` at its start (or one that prints anything) was sent to the browser as it is, with the server secret and the password hashes, on every request. phPad now drops whatever the config prints and answers with its error page instead; the log names the problem but not the content. This applies to the config of a single site, of each tenant, and to the tenant list.
+
 ## v0.4.0 (2026-11-30)
 
 Several sites on one installation, and a site's own look and name, edited like a pad.

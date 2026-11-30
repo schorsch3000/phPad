@@ -138,6 +138,39 @@ final class ConfigTest extends TestCase
         }
     }
 
+    /**
+     * Without "<?php", PHP prints the file instead of running it: the secret must not end up in a response.
+     */
+    public function testAConfigThatPrintsIsRefusedWithoutShowingWhatItPrinted(): void
+    {
+        $dir = $this->dataDir();
+        $secret = 'secret-' . str_repeat('s', 32);
+        try {
+            foreach (
+                [
+                    "return ['access' => 'public', 'server_secret' => '$secret'];\n",  // <?php missing
+                    "<?php ?>\nleftover $secret\n<?php return ['access' => 'public', 'server_secret' => '$secret'];\n",
+                    "<?php echo '$secret'; return ['access' => 'public', 'server_secret' => '$secret'];\n",
+                ] as $text
+            ) {
+                file_put_contents("$dir/config.php", $text);
+                try {
+                    Config::fromDataDir($dir);
+                    self::fail('accepted ' . $text);
+                } catch (\RuntimeException $e) {
+                    self::assertStringContainsString('printed text', $e->getMessage());
+                    self::assertStringNotContainsString($secret, $e->getMessage());
+                }
+            }
+            // whitespace prints nothing that matters; after the return nothing is printed at all
+            file_put_contents("$dir/config.php", "\n <?php return ['access' => 'public', 'server_secret' => '$secret']; ?>\nafter the return\n");
+            self::assertSame($secret, Config::fromDataDir($dir)->serverSecret);
+        } finally {
+            $this->removeDir($dir);
+        }
+        $this->expectOutputString('');  // nothing reached the output
+    }
+
     public function testAccessGenerationChangesWithAccessDataOnly(): void
     {
         $hashA = password_hash('a', PASSWORD_DEFAULT, ['cost' => 4]);
