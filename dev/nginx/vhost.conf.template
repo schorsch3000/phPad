@@ -31,6 +31,7 @@ server {
     location = /index.php {
         include /etc/nginx/fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_param HTTP_HOST $host; # HTTP/3 sends no Host header, only :authority
         fastcgi_pass unix:@RUN@/php-fpm.sock;
     }
 

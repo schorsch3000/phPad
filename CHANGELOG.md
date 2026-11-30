@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- With several sites, browsers that came over HTTP/3 (Chromium-based ones switch to it quickly) got "Unknown host": HTTP/3 has no `Host` header, only `:authority`, and nginx did not pass it to PHP. The Docker image and the nginx example in the installation guide now pass `fastcgi_param HTTP_HOST $host;`. **Without Docker, add that line** to the `location = /index.php` block of your nginx config.
 - A bare URL right before `~~` or `_` took them into the link: `~~see https://example.com~~` linked `https://example.com~~` and left the strikethrough open, and `_see https://example.com_` lost its link. Like on GitHub, a trailing `~` or `_` now ends the link; inside a URL they stay.
 
 ### For developers

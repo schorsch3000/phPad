@@ -92,6 +92,7 @@ server {
     location = /index.php {
         include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_param HTTP_HOST $host;      # HTTP/3 sends no Host header, only :authority
         fastcgi_pass unix:/run/php/php8.4-fpm-pad.sock;
     }
 
