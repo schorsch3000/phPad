@@ -39,6 +39,28 @@ final class ConfigTest extends TestCase
         }
     }
 
+    /**
+     * rewrite-config and init-config write template(toArray()): a setting missing from either would be
+     * dropped from the file, or written without its explanation.
+     */
+    public function testEverySettingIsInToArrayAndInTheTemplate(): void
+    {
+        /** @var array<string, true|list<string>> $known */
+        $known = new \ReflectionClassConstant(Config::class, 'KNOWN_KEYS')->getValue();
+        unset($known['multitenant']);  // belongs only in the tenant list file
+        $values = $this->config()->toArray();
+        $template = Config::template($values);
+        foreach ($known as $key => $sub) {
+            self::assertArrayHasKey($key, $values, "toArray() lacks $key");
+            self::assertStringContainsString("'$key' =>", $template, "the template lacks $key");
+            foreach (is_array($sub) ? $sub : [] as $subKey) {
+                self::assertArrayHasKey($subKey, $values[$key], "toArray() lacks $key.$subKey");
+                self::assertMatchesRegularExpression("/'$key' => \[.*'$subKey' =>/s", $template, "the template lacks $key.$subKey");
+            }
+        }
+        self::assertSame([], array_diff(array_keys($values), array_keys($known)), 'toArray() has a setting KNOWN_KEYS does not know');
+    }
+
     public function testUnknownCodeThemeIsRejected(): void
     {
         $this->expectExceptionMessage('config: "code_theme" must be one of dracula, github');
