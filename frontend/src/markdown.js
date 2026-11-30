@@ -13,6 +13,7 @@ import mark from 'markdown-it-mark';
 import sub from 'markdown-it-sub';
 import sup from 'markdown-it-sup';
 import { checkboxes } from './checkboxes.js';
+import { linkEnds } from './linkends.js';
 import { DIAGRAM_LANGUAGES, renderDiagrams } from './diagrams.js';
 import { math, mathFence, renderMath } from './math.js';
 import 'katex/dist/katex.min.css'; // fonts load only when a formula needs them
@@ -73,7 +74,8 @@ md.use(footnote) // text[^1] ... [^1]: note
     .use(math) // $inline$ and $$display$$, see math.js
     .use(checkboxes) // [ ] and [x] anywhere, see checkboxes.js
     .use(sourceLines) // data-line on blocks, for coupled scrolling
-    .use(toc); // heading anchors, and [TOC] on a line of its own
+    .use(toc) // heading anchors, and [TOC] on a line of its own
+    .use(linkEnds); // a bare URL ends before a trailing ~ or _, as on GitHub
 
 // :::info / :::success / :::warning / :::danger boxes, optionally with a title after the name
 for (const kind of ['info', 'success', 'warning', 'danger']) {

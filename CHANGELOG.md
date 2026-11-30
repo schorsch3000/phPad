@@ -6,6 +6,10 @@
 
 - **Who sees the list of all pads** is now a setting: `pad_list` in `config.php` (Docker: `PHPAD_PAD_LIST`) is `admins` (the default, as before), `logged-in` (user or admin password) or `everyone` who may read. The others get an "All pads" button on the start page and in the pad, with the list and its search but without delete buttons; deleting stays with admins. See [docs/configuration.md](docs/configuration.md#configphp).
 
+### Fixed
+
+- A bare URL right before `~~` or `_` took them into the link: `~~see https://example.com~~` linked `https://example.com~~` and left the strikethrough open, and `_see https://example.com_` lost its link. Like on GitHub, a trailing `~` or `_` now ends the link; inside a URL they stay.
+
 ### For developers
 
 - The list moved from `GET /api/admin/pads` to `GET /api/pads/all`; `GET /api/me` has `can_list`.
