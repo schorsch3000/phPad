@@ -4,26 +4,65 @@
 declare(strict_types=1);
 
 // Checks the config (config.php, plus overrides.json in Docker) and prints what phPad will use.
+// With several tenants (multitenant in config.php), the list and the config of each tenant.
 // Usage: app/bin/check-config [data dir]
 
 require __DIR__ . '/../src/bootstrap.php';
 
 $dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
 
+/** 0 fine, 1 error, 2 only warnings */
+$check = static function (string $dir, string $indent = ''): int {
+    try {
+        $config = Phpad\Config::fromDataDir($dir);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "{$indent}ERROR: {$e->getMessage()}\n");
+        return 1;
+    }
+    printf("%saccess:       %s\n", $indent, $config->access);
+    printf("%spasswords:    %d user, %d admin\n", $indent, count($config->passwords['user']), count($config->passwords['admin']));
+    printf("%suploads:      %s (max %d bytes%s)\n", $indent, $config->uploadMode, $config->uploadMaxBytes, $config->uploadMode === 'expire' ? ", kept {$config->uploadTtlDays} days" : '');
+    printf("%scode_theme:   %s\n", $indent, $config->codeTheme);
+    printf("%ssend_delay:   %d ms\n", $indent, $config->sendDelayMs);
+    printf("%srate_limits:  %s\n", $indent, $config->rateLimits ? 'on' : 'off');
+    foreach ($config->warnings as $warning) {
+        fwrite(STDERR, "{$indent}WARNING: $warning\n");
+    }
+    return $config->warnings === [] ? 0 : 2;
+};
+
 try {
-    $config = Phpad\Config::fromDataDir($dir);
+    $hosts = Phpad\Tenants::hosts($dir);
 } catch (Throwable $e) {
     fwrite(STDERR, "ERROR: {$e->getMessage()}\n");
     exit(1);
 }
-
-printf("access:       %s\n", $config->access);
-printf("passwords:    %d user, %d admin\n", count($config->passwords['user']), count($config->passwords['admin']));
-printf("uploads:      %s (max %d bytes%s)\n", $config->uploadMode, $config->uploadMaxBytes, $config->uploadMode === 'expire' ? ", kept {$config->uploadTtlDays} days" : '');
-printf("code_theme:   %s\n", $config->codeTheme);
-printf("send_delay:   %d ms\n", $config->sendDelayMs);
-printf("rate_limits:  %s\n", $config->rateLimits ? 'on' : 'off');
-foreach ($config->warnings as $warning) {
-    fwrite(STDERR, "WARNING: $warning\n");
+if ($hosts === null) {
+    exit($check($dir));
 }
-exit($config->warnings === [] ? 0 : 2);
+
+$status = 0;
+$overrides = "$dir/" . Phpad\Config::OVERRIDES_FILE;
+if (is_file($overrides) && trim((string) file_get_contents($overrides)) !== '{}') {
+    fwrite(STDERR, "WARNING: $overrides (Docker: the PHPAD_* variables) is ignored with several tenants\n");
+    $status = 2;
+}
+$seen = [];
+foreach ($hosts as $host) {
+    echo "$host\n";
+    try {
+        $dataDir = Phpad\Tenants::dataDir($dir, $host);
+    } catch (Throwable $e) {
+        fwrite(STDERR, "  ERROR: {$e->getMessage()}\n");
+        $status = 1;
+        continue;
+    }
+    if (isset($seen[$dataDir])) {
+        echo "  same site as {$seen[$dataDir]}\n";
+        continue;
+    }
+    $seen[$dataDir] = $host;
+    $result = $check($dataDir, '  ');
+    $status = $status === 1 || $result === 1 ? 1 : max($status, $result);
+}
+exit($status);

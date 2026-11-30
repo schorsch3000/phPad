@@ -10,6 +10,7 @@ import { renderInto } from '../markdown.js';
 import { navigate } from '../router.js';
 import { coupleScrolling } from '../scrollsync.js';
 import { codeThemePicker, colorModePicker } from '../theme.js';
+import { siteTitle } from '../sitestyle.js';
 import guide from '../help.md';
 
 export function helpView(root) {
@@ -90,7 +91,7 @@ export function helpView(root) {
     const scrolling = coupleScrolling(editor, previewPane, () => main.dataset.view === 'split');
     applyView(getView());
     scrolling.sync();
-    document.title = 'Markdown guide · phPad';
+    document.title = `Markdown guide · ${siteTitle()}`;
 
     return () => {
         window.removeEventListener('themechange', redraw);
@@ -98,6 +99,6 @@ export function helpView(root) {
         editor.destroy();
         awareness.destroy();
         doc.destroy();
-        document.title = 'phPad';
+        document.title = siteTitle();
     };
 }

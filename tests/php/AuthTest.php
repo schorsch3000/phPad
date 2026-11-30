@@ -60,6 +60,18 @@ final class AuthTest extends TestCase
         self::assertSame(Auth::ANON, $auth->role($cookie, self::NOW));
     }
 
+    public function testACookieIsValidOnlyForTheTenantThatIssuedIt(): void
+    {
+        $hash = $this->hash('pw');
+        $config = $this->config([$hash]);  // two tenants with the same secret and password: a copied config.php
+        $cookie = new Auth($config, 'aaaa1111')->login('pw', self::NOW);
+        self::assertSame(Auth::USER, new Auth($config, 'aaaa1111')->role($cookie, self::NOW));
+        self::assertSame(Auth::ANON, new Auth($config, 'bbbb2222')->role($cookie, self::NOW));
+        self::assertNull(new Auth($config, 'bbbb2222')->csrfToken($cookie, self::NOW));
+        self::assertSame(Auth::ANON, new Auth($config)->role($cookie, self::NOW), 'nor for a single installation');
+        self::assertSame(Auth::ANON, new Auth($config, 'aaaa1111')->role(new Auth($config)->login('pw', self::NOW), self::NOW));
+    }
+
     public function testTamperedOrExpiredCookiesAreRejected(): void
     {
         $hash = $this->hash('pw');

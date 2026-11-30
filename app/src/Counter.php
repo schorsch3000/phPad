@@ -14,8 +14,12 @@ final readonly class Counter
 {
     private bool $apcu;
 
+    /**
+     * @param string $scope keeps the counters of tenants apart in APCu, which they share (Tenants::tag())
+     */
     public function __construct(
-        private PDO $db
+        private PDO $db,
+        private string $scope = '',
     ) {
         $this->apcu = function_exists('apcu_enabled') && apcu_enabled();
     }
@@ -30,7 +34,7 @@ final readonly class Counter
     public function allow(string $key, int $limit, int $windowSeconds, int $now, int $sample = 1): bool
     {
         $window = intdiv($now, $windowSeconds);
-        $fullKey = "phpad:$key:$window";
+        $fullKey = "phpad:{$this->scope}$key:$window";
         $expires = ($window + 1) * $windowSeconds;
 
         if ($this->apcu) {

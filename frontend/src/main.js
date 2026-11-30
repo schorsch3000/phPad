@@ -9,7 +9,8 @@ import './style.css';
 import { loadMe } from './api.js';
 import { applyCodeTheme, applyColorMode } from './theme.js';
 import { watchVersion } from './version.js';
-import { h } from './dom.js';
+import { initSiteStyle } from './sitestyle.js';
+import { h, toast } from './dom.js';
 import { homeView } from './views/home.js';
 import { joinDialog } from './views/join.js';
 import { routePath } from './titlehash.js';
@@ -34,11 +35,13 @@ async function load(importer) {
 const loadPad = () => load(() => import('./views/pad.js'));
 const loadPresent = () => load(() => import('./views/present.js'));
 const loadHelp = () => load(() => import('./views/help.js'));
+const loadStyle = () => load(() => import('./views/style.js'));
 
 /** Each view returns a cleanup function that is called before the next view renders. */
 let cleanup = () => {};
 
 let renderedPath = null;
+let firstRender = true;
 
 async function render() {
     renderedPath = routePath(location.pathname);
@@ -50,6 +53,8 @@ async function render() {
     try {
         me = await loadMe();
         applyCodeTheme(me.code_theme);
+        if (firstRender) initSiteStyle(me.style);
+        firstRender = false;
     } catch {
         app.append(
             h('main', { class: 'center-page' }, h('p', {}, 'phPad could not reach the server. Reload to try again.')),
@@ -65,6 +70,13 @@ async function render() {
         cleanup = me.can_read ? (await loadPresent()).presentView(app, me, m[1], m[2]) : homeView(app, me);
     } else if (path === '/help') {
         cleanup = (await loadHelp()).helpView(app);
+    } else if (path === '/admin/style') {
+        if (me.role === 'anon') me = await joinDialog(me, { askName: false, forcePassword: true });
+        if (me.role === 'admin') cleanup = (await loadStyle()).styleView(app, me);
+        else {
+            toast('Only admins can change the site style.');
+            cleanup = homeView(app, me);
+        }
     } else if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})(?:\/[^/]*)?$/))) {
         cleanup = (await loadPad()).padView(app, me, m[1]);
     } else {

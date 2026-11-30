@@ -116,6 +116,8 @@ export function homeView(root, me) {
                     'div',
                     { class: 'row-8' },
                     me.role === 'admin' && h('button', { class: 'btn', onclick: () => adminPadsDialog() }, 'All pads'),
+                    me.role === 'admin' &&
+                        h('button', { class: 'btn', onclick: () => navigate('/admin/style') }, 'Site style'),
                     me.role === 'anon'
                         ? me.access !== 'public' && h('button', { class: 'btn', onclick: login }, 'Log in')
                         : h('button', { class: 'btn', onclick: logout }, 'Log out'),

@@ -80,10 +80,11 @@ function codeLanguage(info) {
 /**
  * @param {HTMLElement} parent
  * @param {import('./sync.js').PadSync} sync
- * @param {{readOnly: boolean, onPaste?: (files: File[]) => void, onFormat?: () => void, readOnlyReason?: string}} options
+ * @param {{readOnly: boolean, onPaste?: (files: File[]) => void, onFormat?: () => void, readOnlyReason?: string, language?: {extension: import('@codemirror/state').Extension, label: string}}} options
  *   readOnlyReason: shown when someone tries to type into a read-only editor
+ *   language: another language than Markdown (the site style is CSS, views/style.js), with the editor's name
  */
-export function createEditor(parent, sync, { readOnly, onPaste, onFormat, readOnlyReason }) {
+export function createEditor(parent, sync, { readOnly, onPaste, onFormat, readOnlyReason, language }) {
     const undoManager = new Y.UndoManager(sync.text);
     const view = new EditorView({
         parent,
@@ -110,12 +111,12 @@ export function createEditor(parent, sync, { readOnly, onPaste, onFormat, readOn
                     ...searchKeymap,
                     indentWithTab,
                 ]),
-                markdown({ base: markdownLanguage, codeLanguages: codeLanguage }), // GitHub flavour: tables, ~~strike~~, task lists
+                language?.extension ?? markdown({ base: markdownLanguage, codeLanguages: codeLanguage }), // GitHub flavour: tables, ~~strike~~, task lists
                 EditorView.lineWrapping,
                 yCollab(sync.text, sync.awareness, { undoManager }),
                 EditorState.readOnly.of(readOnly),
                 EditorView.editable.of(!readOnly),
-                EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor' }),
+                EditorView.contentAttributes.of({ 'aria-label': language?.label ?? 'Markdown editor' }),
                 // read-only, the text could not even take the focus: typing went to the page and nothing
                 // told the person why. Focusable, an attempt to type explains it.
                 readOnly ? EditorView.contentAttributes.of({ tabindex: '0', 'aria-readonly': 'true' }) : [],

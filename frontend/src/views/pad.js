@@ -10,6 +10,7 @@ import { downloadHtml, downloadMarkdown, printPad } from '../export.js';
 import { formatMarkdown, textEdits } from '../format.js';
 import { renderInto } from '../markdown.js';
 import { coupleScrolling } from '../scrollsync.js';
+import { siteTitle } from '../sitestyle.js';
 import { PadSync } from '../sync.js';
 import { codeThemePicker, colorModePicker } from '../theme.js';
 import { showTitleInUrl, titleOf } from '../titlehash.js';
@@ -88,6 +89,7 @@ export function padView(root, me, padId) {
             me.role === 'admin' &&
             menuButton('Admin ▾', [
                 { label: 'All pads', onSelect: () => adminPadsDialog() },
+                { label: 'Site style', onSelect: () => navigate('/admin/style') },
                 {
                     label: 'Delete this pad',
                     danger: true,
@@ -303,7 +305,7 @@ export function padView(root, me, padId) {
         let spinner = null;
         let frame = 0;
         function documentTitle() {
-            const title = `${sync.title || 'Untitled'} · phPad`;
+            const title = `${sync.title || 'Untitled'} · ${siteTitle()}`;
             return spinner ? `${TYPING_FRAMES[frame]} ${title}` : title;
         }
         sync.addEventListener('remote-edit', () => {
@@ -491,7 +493,7 @@ export function padView(root, me, padId) {
         for (const t of timers) typeof t === 'function' ? t() : clearInterval(t);
         editor?.destroy();
         sync?.disconnect();
-        document.title = 'phPad';
+        document.title = siteTitle();
         delete window.phpadSync;
     };
 }

@@ -39,10 +39,12 @@ final readonly class App
         private PadStore $pads,
         private Presentations $presentations,
         private Uploads $uploads,
+        private Styles $styles,
         private Publisher $publisher,
         private Counter $counter,
         private string $webRoot,
         private int $now,
+        private string $tenant,
         private ?string $cookie,
     ) {
         $this->role = $auth->role($cookie, $now);
@@ -52,8 +54,21 @@ final readonly class App
     {
         $dataDir = getenv('PHPAD_DATA_DIR') ?: $webRoot . '/../app_data';
         $ttl = getenv('PHPAD_CONFIG_CACHE_SECONDS');
+        $ttl = $ttl === false || $ttl === '' ? self::CONFIG_CACHE_SECONDS : (int) $ttl;
+        $tenant = '';
         try {
-            [$config, $version] = self::configAndVersion($dataDir, $webRoot, $ttl === false || $ttl === '' ? self::CONFIG_CACHE_SECONDS : (int) $ttl);
+            $hosts = self::tenantHosts($dataDir, $ttl);
+            if ($hosts !== null) {
+                $host = Tenants::normalizeHost((string) ($_SERVER['HTTP_HOST'] ?? ''));
+                if ($host === null || !in_array($host, $hosts, true)) {
+                    http_response_code(404);
+                    header('Content-Type: text/plain');
+                    exit("Unknown host.\n");
+                }
+                $dataDir = Tenants::dataDir($dataDir, $host);
+                $tenant = Tenants::tag($dataDir);
+            }
+            [$config, $version] = self::configAndVersion($dataDir, $webRoot, $ttl);
             $db = Db::open($dataDir . '/phpad.sqlite', PHPAD_APP_DIR . '/migrations');
         } catch (\Throwable $e) {
             error_log('phpad: ' . $e->getMessage());
@@ -66,7 +81,9 @@ final readonly class App
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             register_shutdown_function(Db::checkpointSometimes(...), $db);
         }
-        $pads = new PadStore($db, UpdateBuffer::forDatabase($dataDir . '/phpad.sqlite', self::writeBufferSeconds()), PadStore::cacheFor($dataDir . '/phpad.sqlite'));
+        $cache = PadStore::cacheFor($dataDir . '/phpad.sqlite');
+        $pads = new PadStore($db, UpdateBuffer::forDatabase($dataDir . '/phpad.sqlite', self::writeBufferSeconds()), $cache);
+        $styles = new Styles($db, $cache);
         // after every response: writes buffered updates soon, also those a writer's flush job left behind
         register_shutdown_function($pads->flushSoon(...));
         // before stopping PHP-FPM (the Docker entrypoint does this): write them now, before answering.
@@ -76,17 +93,19 @@ final readonly class App
         }
         $uploads = new Uploads($db, $dataDir . '/uploads');
         $presentations = new Presentations($db);
-        $counter = new Counter($db);
+        $counter = new Counter($db, $tenant === '' ? '' : "$tenant:");
         $app = new self(
             $config,
-            new Auth($config),
+            new Auth($config, $tenant),
             $pads,
             $presentations,
             $uploads,
+            $styles,
             new NchanPublisher(),
             $counter,
             $webRoot,
             $now,
+            $tenant,
             isset($_COOKIE[Auth::COOKIE]) && is_string($_COOKIE[Auth::COOKIE]) ? $_COOKIE[Auth::COOKIE] : null,
         );
 
@@ -101,6 +120,8 @@ final readonly class App
         }
 
         header('X-Phpad-Version: ' . $version);
+        // browsers switch to a newly published style when this changes, without reloading (see Styles)
+        header('X-Phpad-Style: ' . ($styles->current()['hash'] ?? ''));
 
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -127,6 +148,28 @@ final readonly class App
     {
         $env = getenv('PHPAD_WRITE_BUFFER_SECONDS');
         return $env === false || $env === '' ? self::WRITE_BUFFER_SECONDS : (float) $env;
+    }
+
+    /**
+     * The tenants' host names (Tenants::hosts()), null for a single installation; cached in APCu like the config.
+     *
+     * @return list<string>|null
+     */
+    private static function tenantHosts(string $root, int $ttl): ?array
+    {
+        $cache = $ttl > 0 && function_exists('apcu_enabled') && apcu_enabled();
+        $key = "phpad:tenants:$root";
+        if ($cache) {
+            $hit = apcu_fetch($key, $found);
+            if ($found && is_array($hit) && array_key_exists('hosts', $hit)) {
+                return $hit['hosts'];
+            }
+        }
+        $hosts = Tenants::hosts($root);
+        if ($cache) {
+            apcu_store($key, ['hosts' => $hosts], $ttl);
+        }
+        return $hosts;
     }
 
     /**
@@ -174,6 +217,13 @@ final readonly class App
         $routes = [
             ['GET', '#^/$#', fn(array $m): never => $this->shell()],
             ['GET', '#^/help$#', fn(array $m): never => $this->shell()],
+            // the style editor shows the site without its custom style, so a broken one cannot lock the admin out
+            ['GET', '#^/admin/style$#', fn(array $m): never => $this->shell(customStyle: false)],
+            ['GET', '#^/custom/([0-9a-f]{16})\.css$#', fn(array $m): never => $this->customCss($m[0])],
+            ['GET', '#^/api/style$#', fn(array $m): never => $this->getStyle()],
+            ['POST', '#^/api/style$#', fn(array $m): never => $this->publishStyle()],
+            ['GET', '#^/api/style/versions$#', fn(array $m): never => $this->styleVersions()],
+            ['GET', '#^/api/style/versions/(\d+)$#', fn(array $m): never => $this->styleVersion((int) $m[0])],
             // pad and presentation paths may end in the title (/p/<id>/Team-meeting), only for readable links
             ['GET', "#^/p/$id(?:/[^/]*)?\$#", fn(array $m): never => $this->shell()],
             ['GET', "#^/p/$id/present/$id(?:/[^/]*)?\$#", fn(array $m): never => $this->shell()],
@@ -222,7 +272,7 @@ final readonly class App
 
     // --- pages ----------------------------------------------------------------
 
-    private function shell(): never
+    private function shell(bool $customStyle = true): never
     {
         // logged on page loads only (not on every API call), so a typo in the config gets noticed
         foreach ($this->config->warnings as $warning) {
@@ -237,6 +287,10 @@ final readonly class App
             exit("phPad's frontend is not built yet (htdocs/assets/manifest.json is missing).\nRun `make build`, or deploy with `make deploy`.\n");
         }
         $assets = ['js' => '/assets/' . $manifest['js'], 'css' => '/assets/' . $manifest['css']];
+        $style = $this->styles->current();
+        // ?nocustom: the way back when a custom style hides what is needed to fix it
+        $customCss = $customStyle && $style !== null && !isset($_GET['nocustom']) ? "/custom/{$style['hash']}.css" : null;
+        $siteTitle = $style === null || $style['title'] === '' ? 'phPad' : $style['title'];
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         header("Content-Security-Policy: default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
@@ -259,6 +313,7 @@ final readonly class App
             'uploads' => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
             'code_theme' => $this->config->codeTheme,
             'send_delay_ms' => $this->config->sendDelayMs,
+            'style' => $this->styles->current() ?? ['hash' => '', 'title' => ''],
         ]);
     }
 
@@ -333,10 +388,11 @@ final readonly class App
      * when a password is removed (or the secret or access level changes), new messages go to a new
      * channel: a live connection opened with the old access stays open in nginx but receives nothing
      * more. Legitimate tabs notice the config change (X-Phpad-Version), reload and subscribe anew.
+     * With several tenants, it starts with the tenant's tag: their channels never mix, even with the same secret.
      */
     private function channel(string $kind, string $id): string
     {
-        return "{$kind}_{$id}_" . $this->config->accessGeneration();
+        return ($this->tenant === '' ? '' : "{$this->tenant}_") . "{$kind}_{$id}_" . $this->config->accessGeneration();
     }
 
     private function requireRead(): void
@@ -643,6 +699,69 @@ final readonly class App
             throw new HttpError(400, 'Search text too long');
         }
         Http::json($query === '' ? $this->pads->all() : $this->pads->search($query));
+    }
+
+    // --- custom style ---------------------------------------------------------
+
+    /**
+     * A published stylesheet. Public like the built assets: the login page of a private site uses it too.
+     */
+    private function customCss(string $hash): never
+    {
+        $css = $this->styles->css($hash) ?? throw new HttpError(404, 'Not found');
+        header('Content-Type: text/css; charset=utf-8');
+        // the name is the hash of the content: it never changes
+        header('Cache-Control: public, max-age=31536000, immutable');
+        header('X-Content-Type-Options: nosniff');
+        echo $css;
+        exit;
+    }
+
+    /**
+     * The source in use (with its hash, for publishing over it), or the template before the first publish.
+     */
+    private function getStyle(): never
+    {
+        $this->requireAdmin();
+        $latest = $this->styles->latest();
+        Http::json(['source' => $latest['source'] ?? Styles::template(), 'hash' => $latest['hash'] ?? '']);
+    }
+
+    /**
+     * Body: {source, base}. base is the hash the admin started from ('' for none): when someone else published
+     * meanwhile, 409, unless force is set.
+     */
+    private function publishStyle(): never
+    {
+        $this->requireAdmin();
+        $body = Http::jsonBody(Styles::MAX_BYTES * 2 + 1000);
+        $source = $body['source'] ?? null;
+        if (!is_string($source)) {
+            throw new HttpError(400, 'Expected source: the stylesheet');
+        }
+        $current = $this->styles->current()['hash'] ?? '';
+        if (($body['base'] ?? null) !== $current && ($body['force'] ?? false) !== true) {
+            throw new HttpError(409, 'Someone else published a style meanwhile');
+        }
+        try {
+            $style = $this->styles->publish($source, $this->now);
+        } catch (\InvalidArgumentException $e) {
+            throw new HttpError(400, $e->getMessage());
+        }
+        header('X-Phpad-Style: ' . $style['hash']);  // set before it changed
+        Http::json($style);
+    }
+
+    private function styleVersions(): never
+    {
+        $this->requireAdmin();
+        Http::json($this->styles->versions());
+    }
+
+    private function styleVersion(int $id): never
+    {
+        $this->requireAdmin();
+        Http::json(['source' => $this->styles->source($id) ?? throw new HttpError(404, 'Version not found')]);
     }
 
     // --- live events ----------------------------------------------------------

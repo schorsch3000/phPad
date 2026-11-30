@@ -4,10 +4,23 @@
 declare(strict_types=1);
 
 // Housekeeping for cron: expired images, old presentations, history thinning. Usage: app/bin/cleanup [data dir], default: app_data next to app
+// With several tenants (multitenant in config.php), for each of them.
 
 require __DIR__ . '/../src/bootstrap.php';
 
 $dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
-$config = Phpad\Config::fromDataDir($dir);
-$db = Phpad\Db::open("$dir/phpad.sqlite", PHPAD_APP_DIR . '/migrations');
-Phpad\Housekeeping::run($db, $config, new Phpad\Uploads($db, "$dir/uploads"), new Phpad\Presentations($db), new Phpad\Counter($db), time());
+$status = 0;
+$onError = static function (string $host, RuntimeException $e) use (&$status): void {
+    fwrite(STDERR, "ERROR: {$e->getMessage()}\n");
+    $status = 1;
+};
+foreach (Phpad\Tenants::dataDirs($dir, $onError) as $name => $dataDir) {
+    try {
+        $config = Phpad\Config::fromDataDir($dataDir);
+        $db = Phpad\Db::open("$dataDir/phpad.sqlite", PHPAD_APP_DIR . '/migrations');
+        Phpad\Housekeeping::run($db, $config, new Phpad\Uploads($db, "$dataDir/uploads"), new Phpad\Presentations($db), new Phpad\Counter($db), time());
+    } catch (Throwable $e) {
+        $onError($name, new RuntimeException("$name: {$e->getMessage()}", 0, $e));
+    }
+}
+exit($status);

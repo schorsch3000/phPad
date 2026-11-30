@@ -23,6 +23,7 @@ Then open http://localhost:8080 and log in with that password. To build the imag
 - **Updates:** `docker compose pull && docker compose up -d`. Open browser tabs reload by themselves. Before it stops, the container writes back edits still waiting in memory, so updating and restarting lose nothing.
 - **Backups:** copy the `data` folder, ideally with the container stopped for a consistent database copy: `docker compose stop && tar czf phpad-data.tgz data && docker compose start`.
 - **Logs** go to stdout (`docker compose logs`). Update and cursor requests and live connections are not logged, only page loads, API calls and errors.
+- **Several sites** in one container: see [Several sites on one installation](configuration.md#several-sites-on-one-installation). The tenant folders go into `data/`; the `PHPAD_*` settings variables do not apply then.
 - **Housekeeping** runs inside the container every 15 minutes. The health check (`/api/me` every 30 s) also writes back edits still waiting in memory, so no cron job is needed.
 
 ## Inside the image

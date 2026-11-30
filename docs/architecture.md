@@ -64,12 +64,14 @@ Pages (they all serve the same app shell):
 - `GET /p/{id}[/{title}]` — a pad. The title part only makes links readable; it is ignored.
 - `GET /p/{id}/present/{pid}[/{title}]` — following a presentation.
 - `GET /help` — the Markdown guide.
+- `GET /admin/style` — the site style editor (admins; the page renders without the custom style).
+- `GET /custom/{hash}.css` — a published site style (`Styles`), `Cache-Control: immutable`. Public, like the built assets.
 
 Auth:
 
 - `POST /api/login {password}` — sets the cookie and returns the role.
 - `POST /api/logout`
-- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token, the upload mode, the default code colors and `send_delay_ms`. Also the health check.
+- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
 
 Any request with the header `X-Phpad-Flush` first writes back the write buffer (see [Storage](storage.md#write-buffer)).
 
@@ -106,6 +108,11 @@ Admin:
 
 - `GET /api/admin/pads[?q=text]` — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match.
 - `DELETE /api/pads/{id}` (admin) — deletes the pad and publishes `{type:"deleted"}`.
+- `GET /api/style` (admin) — the style in use (`source` with front matter, `hash`), or the template before the first publish (`hash` empty).
+- `POST /api/style {source, base, force?}` (admin) — publishes. `base` is the hash the editor started from: if another one was published meanwhile, 409 unless `force`. 400 with the reason for front matter it does not accept, over 64 KB or not UTF-8. Returns `{hash, title}`.
+- `GET /api/style/versions` (admin) — the kept versions, newest first; `GET /api/style/versions/{id}` — one version's source.
+
+Every response carries `X-Phpad-Style`: the hash of the style in use, empty without one. `GET /api/me` returns it with the title as `style: {hash, title}`.
 
 Housekeeping: `app/bin/cleanup` (cron), plus a cleanup on about 1 % of requests: removes expired images, thins checkpoints, cleans up ended presentations and expired rate-limit counters.
 

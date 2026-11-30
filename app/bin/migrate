@@ -4,9 +4,24 @@
 declare(strict_types=1);
 
 // Applies pending database migrations. Usage: app/bin/migrate [data dir], default: app_data next to app
+// With several tenants (multitenant in config.php), the database of each of them.
 
 require __DIR__ . '/../src/bootstrap.php';
 
 $dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
-Phpad\Db::open("$dir/phpad.sqlite", PHPAD_APP_DIR . '/migrations');
-echo "Database is up to date.\n";
+$status = 0;
+$onError = static function (string $host, RuntimeException $e) use (&$status): void {
+    fwrite(STDERR, "ERROR: {$e->getMessage()}\n");
+    $status = 1;
+};
+foreach (Phpad\Tenants::dataDirs($dir, $onError) as $name => $dataDir) {
+    try {
+        Phpad\Db::open("$dataDir/phpad.sqlite", PHPAD_APP_DIR . '/migrations');
+    } catch (Throwable $e) {
+        $onError($name, new RuntimeException("$name: {$e->getMessage()}", 0, $e));
+    }
+}
+if ($status === 0) {
+    echo "Database is up to date.\n";
+}
+exit($status);

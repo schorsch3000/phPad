@@ -1,0 +1,101 @@
+---
+# The site's name, shown in the browser tab instead of "phPad". Remove the # to use it.
+# title: Team notes
+---
+
+/*
+ * Your site's own style. Everything here is commented out, so nothing changes yet: remove the comment
+ * markers around a line and change the value. The editor shows the result at once; "Publish" applies it
+ * for everyone, without reloading their pages.
+ *
+ * The variables below are the stable way to change phPad's look: their names stay the same between
+ * versions. Class names and the page structure may change with any update, so rules for them may stop
+ * working. Fonts can only come from the system (no web fonts from other servers); images in url() and
+ * data: URLs work.
+ *
+ * If a change hides what you need to undo it: add ?nocustom to the address. Any page then shows the site
+ * without its style, and this editor (/admin/style?nocustom) starts without trying out what is typed.
+ */
+
+/* Light mode, and everything that is the same in both modes (like the fonts) */
+:root {
+    /* --- page and surfaces --- */
+    /* --page: #f4f4f5; */ /* behind dialogs */
+    /* --bg: #ffffff; */ /* the page, dialogs, menus */
+    /* --surface: #fafafa; */ /* the editor and the preview */
+    /* --subtle: #f4f4f5; */ /* hover and pressed states */
+    /* --border: #e4e4e7; */
+    /* --border-strong: #d4d4d8; */
+    /* --card-shadow: 0 8px 24px rgba(0, 0, 0, 0.06); */
+    /* --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); */ /* the selected button of a group (Editor/Split/Preview) */
+
+    /* --- text --- */
+    /* --text: #18181b; */
+    /* --text-2: #3f3f46; */ /* icon buttons, secondary text */
+    /* --muted: #52525b; */ /* hints, the status bar */
+    /* --faint: #a1a1aa; */ /* line numbers, Markdown markup */
+
+    /* --- buttons and accent --- */
+    /* --btn-bg: #18181b; */ /* messages that pop up at the bottom */
+    /* --btn-fg: #ffffff; */
+    /* --accent: #474a8a; */ /* links, focus, highlights */
+    /* --accent-bg: #474a8a; */ /* primary buttons (Present, Publish) */
+    /* --accent-fg: #ffffff; */ /* text on --accent-bg */
+    /* --accent-line: #787cb5; */ /* accent lines, checkboxes */
+    /* --link: var(--accent); */
+
+    /* --- messages and states --- */
+    /* --danger: #b91c1c; */
+    /* --ok: #15803d; */
+    /* --warn: #b45309; */
+    /* --gone: #793862; */ /* pads that no longer exist */
+
+    /* --- editor and pad content --- */
+    /* --active-line: rgba(0, 0, 0, 0.03); */
+    /* --selection: rgba(120, 124, 181, 0.28); */
+    /* --code-bg: #f4f4f5; */
+    /* --code-fg: #9a3412; */ /* `inline code` */
+    /* --mark-bg: #fef08a; */ /* <mark> in pads */
+    /* --callout-info: #474a8a; */
+    /* --callout-success: #15803d; */
+    /* --callout-warning: #b45309; */
+    /* --callout-danger: #b91c1c; */
+
+    /* --- presentations --- */
+    /* --slide-bg: #ffffff; */
+    /* --slide-fg: #18181b; */
+    /* --stage: #18181b; */ /* around the slide */
+
+    /* --- fonts (only fonts installed on the viewer's system, or phPad's own Fira) --- */
+    /* --sans: 'Fira Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; */
+    /* --mono: 'Fira Code Variable', 'Fira Code', ui-monospace, Menlo, Consolas, monospace; */
+}
+
+/*
+ * Dark mode. phPad is dark when the system is and light was not chosen in phPad, or when dark was chosen
+ * (the switch in the status bar). That takes two blocks: keep them the same. Variables you leave out
+ * keep phPad's dark value. Printing always uses the light values.
+ */
+@media screen and (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+        /* --page: #0f0f11; */
+        /* --bg: #18181b; */
+        /* --surface: #1c1c1f; */
+        /* --text: #fafafa; */
+        /* --accent: #b0b3d6; */
+        /* --accent-bg: #b0b3d6; */
+        /* --accent-fg: #18181b; */
+        /* … any other variable from above, with its dark value */
+    }
+}
+@media screen {
+    :root[data-theme='dark'] {
+        /* --page: #0f0f11; */
+        /* --bg: #18181b; */
+        /* --surface: #1c1c1f; */
+        /* --text: #fafafa; */
+        /* --accent: #b0b3d6; */
+        /* --accent-bg: #b0b3d6; */
+        /* --accent-fg: #18181b; */
+    }
+}

@@ -34,6 +34,8 @@ final readonly class Config
         'rate_limits' => true,
         'code_theme' => true,
         'send_delay_ms' => true,
+        // only meaningful in the config.php of a multi-tenant installation (Tenants); false is accepted here
+        'multitenant' => true,
     ];
 
     /**
@@ -130,7 +132,7 @@ final readonly class Config
     /**
      * @return array<mixed>
      */
-    private static function readPhp(string $file): array
+    public static function readPhp(string $file): array
     {
         // edits must apply at once, also with opcache.validate_timestamps=0 or within its revalidate window
         if (function_exists('opcache_invalidate')) {
@@ -326,6 +328,10 @@ final readonly class Config
      */
     public static function fromArray(array $data): self
     {
+        if (($data['multitenant'] ?? false) !== false) {
+            throw new \RuntimeException("config: this is the config.php of a multi-tenant installation, which only lists the tenants; check or edit a tenant's folder instead");
+        }
+
         $access = $data['access'] ?? null;
         if (!in_array($access, [self::ACCESS_PUBLIC, self::ACCESS_PUBLIC_READ, self::ACCESS_PRIVATE], true)) {
             throw new \RuntimeException('config: "access" must be "public", "public-read" or "private"');

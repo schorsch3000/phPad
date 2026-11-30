@@ -14,6 +14,9 @@ use Phpad\Config;
 $dir = $argv[1] ?? (getenv('PHPAD_DATA_DIR') ?: PHPAD_APP_DIR . '/../app_data');
 
 try {
+    if (Phpad\Tenants::hosts($dir) !== null) {
+        throw new RuntimeException("$dir/config.php lists the tenants; give a tenant's folder, e.g. app/bin/rewrite-config $dir/<host>");
+    }
     ['file' => $old, 'config' => $config] = Config::ownFile($dir);
 } catch (Throwable $e) {
     fwrite(STDERR, "ERROR: {$e->getMessage()}\n");

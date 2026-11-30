@@ -101,6 +101,8 @@ server {
 
 The `/assets/` block is optional, but without it browsers re-check the JavaScript on every visit.
 
+To serve several sites from one installation, list all their host names in `server_name` and see [Several sites on one installation](configuration.md#several-sites-on-one-installation).
+
 ## 4. PHP-FPM pool
 
 ```ini

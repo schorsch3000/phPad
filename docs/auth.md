@@ -18,7 +18,7 @@
 - Logins use a long-lived cookie (up to 400 days, the longest browsers keep one). It is not a PHP session.
 - Cookie payload: `role.key_id.issued_at.mac`.
     - `key_id` is a short fingerprint of the password hash that was used to log in.
-    - `mac = HMAC-SHA256(server_secret, role | key_id | issued_at | password_hash)`
+    - `mac = HMAC-SHA256(server_secret, role | key_id | issued_at | password_hash)`; with [several sites](configuration.md#several-sites-on-one-installation) the tenant's tag comes first, so a cookie is valid only on the site that issued it, even when two tenants share the secret and a password (a copied `config.php`)
 - On each request, the password hash is looked up by `key_id` in the current config and the MAC verified. No database lookup, no stored sessions.
 - Removing a password from the config invalidates every cookie created with it (within the 15 s config cache), and the access generation in the channel names stops live updates on connections opened with it (see [Live sync](sync.md#nchan)). Rotating `server_secret` logs out everyone.
 - Cookie flags: `HttpOnly`, `SameSite=Lax`, and `Secure` when the request came over HTTPS (directly or `X-Forwarded-Proto: https`), so a container also works over plain HTTP on a LAN.

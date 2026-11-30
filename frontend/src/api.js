@@ -1,5 +1,6 @@
 // Small wrapper around fetch for the phPad JSON API.
 
+import { noteStyle } from './sitestyle.js';
 import { noteVersion } from './version.js';
 
 /** Random per tab, so the tab can recognise its own messages coming back from nchan. */
@@ -39,6 +40,7 @@ export async function api(path, { method = 'GET', json, body, headers = {}, keep
         credentials: 'same-origin',
     });
     noteVersion(res.headers.get('X-Phpad-Version'));
+    noteStyle(res.headers.get('X-Phpad-Style'));
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         // nginx answers an oversized request itself (HTML, no JSON error), before PHP sees it

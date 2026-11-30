@@ -60,6 +60,8 @@ uploads       (id TEXT PRIMARY KEY, pad_id TEXT, mime TEXT, bytes INT, created_a
 presentations (id TEXT PRIMARY KEY, pad_id TEXT, control_hash TEXT, slide INT,
                heartbeat_at INT, created_at INT, ended_at INT NULL)
 counters      (rate limits without APCu)
+styles        (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, hash TEXT, title TEXT, created_at INT)
+              -- the site style, one row per publish, the newest in use; the newest 128 are kept
 schema_version(version INT)
 ```
 

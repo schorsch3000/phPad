@@ -4,6 +4,7 @@
 // Prettier is large (about 380 KB), so it loads on the first use only.
 
 let prettier = null;
+let prettierCss = null;
 
 async function load() {
     prettier ??= Promise.all([import('prettier/standalone'), import('prettier/plugins/markdown')]);
@@ -18,6 +19,22 @@ export async function formatMarkdown(text) {
         plugins: [markdown],
         proseWrap: 'preserve',
         embeddedLanguageFormatting: 'off',
+    });
+}
+
+/**
+ * The site style (views/style.js) as Prettier formats it, in the style of phPad's own CSS. Front matter
+ * stays as it is. Throws on CSS that Prettier cannot read; the message names line and column.
+ */
+export async function formatCss(text) {
+    prettierCss ??= Promise.all([import('prettier/standalone'), import('prettier/plugins/postcss')]);
+    const [standalone, postcss] = await prettierCss;
+    return standalone.format(text, {
+        parser: 'css',
+        plugins: [postcss],
+        singleQuote: true,
+        tabWidth: 4,
+        printWidth: 120,
     });
 }
 

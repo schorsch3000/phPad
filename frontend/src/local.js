@@ -110,3 +110,29 @@ export function getColorMode() {
 export function setColorMode(mode) {
     write('phpad.colorMode', mode);
 }
+
+/** The site style an admin is editing and has not published yet, with the hash of the version it started from. */
+export function getStyleDraft() {
+    const draft = read('phpad.styleDraft', null);
+    return draft && typeof draft.text === 'string' && typeof draft.base === 'string' ? draft : null;
+}
+
+export function setStyleDraft(draft) {
+    if (draft) write('phpad.styleDraft', draft);
+    else {
+        try {
+            localStorage.removeItem('phpad.styleDraft');
+        } catch {
+            // nothing stored then either
+        }
+    }
+}
+
+/** Whether the style editor applies what is being typed to its own page. */
+export function getStylePreview() {
+    return read('phpad.stylePreview', true) !== false;
+}
+
+export function setStylePreview(on) {
+    write('phpad.stylePreview', on);
+}

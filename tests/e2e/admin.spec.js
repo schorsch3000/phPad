@@ -43,6 +43,8 @@ test('the admin menu works with the keyboard', async ({ browser }) => {
     await admin.page.keyboard.press('ArrowDown');
     await expect(admin.page.getByRole('menuitem', { name: 'All pads' })).toBeFocused();
     await admin.page.keyboard.press('ArrowDown');
+    await expect(admin.page.getByRole('menuitem', { name: 'Site style' })).toBeFocused();
+    await admin.page.keyboard.press('ArrowDown');
     await expect(admin.page.getByRole('menuitem', { name: 'Delete this pad' })).toBeFocused();
     await admin.page.keyboard.press('ArrowDown');
     await expect(admin.page.getByRole('menuitem', { name: 'All pads' })).toBeFocused();

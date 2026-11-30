@@ -25,7 +25,7 @@ Pull the new version and run `make deploy` again (Docker: `docker compose pull &
 
 ## Backups
 
-Back up the whole `app_data/` folder: `config.php`, `phpad.sqlite` and `uploads/`.
+Back up the whole `app_data/` folder: `config.php`, `phpad.sqlite` and `uploads/` (with several tenants, those of each tenant folder).
 
 The database may be in use while you copy it. Take a consistent snapshot with the `sqlite3` tool:
 

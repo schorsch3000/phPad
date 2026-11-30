@@ -1,5 +1,5 @@
-// History drawer: list of checkpoints, preview of one (as rendered, or as the changes since then),
-// restore as a normal edit.
+// History drawer: list of versions, preview of one (as rendered, or as the changes since then),
+// restore. For a pad its checkpoints, restored as a normal edit; for the site style its published versions.
 
 import { api } from '../api.js';
 import { formatTime, h, icon, toast } from '../dom.js';
@@ -41,10 +41,47 @@ function renderDiff(el, before, after) {
 }
 
 /**
+ * The history of a pad.
  * @param {import('../sync.js').PadSync} sync
  * @param {boolean} canWrite
  */
 export function historyDrawer(sync, canWrite) {
+    return versionDrawer({
+        list: async () =>
+            (await api(`/api/pads/${sync.padId}/checkpoints`)).map((cp) => ({
+                id: cp.id,
+                time: cp.created_at,
+                label: cp.kind === 'restore' ? 'Restored' : cp.title || 'Untitled',
+            })),
+        get: async (id) => (await api(`/api/pads/${sync.padId}/checkpoints/${id}`)).text,
+        current: () => sync.text.toString(),
+        render: (el, text) => renderInto(el, text, { copyButtons: true }),
+        restore: canWrite
+            ? async (text) => {
+                  await sync.restore(text);
+                  toast('Version restored. The restore can be undone from the history as well.');
+              }
+            : null,
+        empty: 'No saved versions yet. Versions are saved a minute after editing stops.',
+        changes: sync,
+    });
+}
+
+/**
+ * A drawer listing versions of a text: preview of one, or the changes from it to the current text, and
+ * restoring it. Used for pads and for the site style (views/style.js).
+ * @param {{
+ *   list: () => Promise<{id: number, time: number, label: string}[]>,
+ *   get: (id: number) => Promise<string>,
+ *   current: () => string,
+ *   render: (el: HTMLElement, text: string) => void,
+ *   restore: ((text: string) => Promise<void>) | null,
+ *   restoreLabel?: string,
+ *   empty: string,
+ *   changes: EventTarget,
+ * }} source  changes: fires "checkpoint" when the list changed
+ */
+export function versionDrawer({ list: listVersions, get, current, render, restore, restoreLabel, empty, changes }) {
     const list = h('ol', { class: 'history-list' });
     const preview = h('div', { class: 'history-preview markdown' });
     const diff = h('div', { class: 'history-diff', hidden: true, 'aria-label': 'Changes since this version' });
@@ -64,7 +101,7 @@ export function historyDrawer(sync, canWrite) {
             label,
         ),
     );
-    const restoreBtn = h('button', { class: 'btn primary', disabled: true }, 'Restore this version');
+    const restoreBtn = h('button', { class: 'btn primary', disabled: true }, restoreLabel ?? 'Restore this version');
     let selected = null;
 
     const drawer = h(
@@ -84,45 +121,37 @@ export function historyDrawer(sync, canWrite) {
             preview,
             diff,
         ),
-        canWrite && h('div', { class: 'drawer-foot' }, restoreBtn),
+        restore && h('div', { class: 'drawer-foot' }, restoreBtn),
     );
 
     async function load() {
         try {
-            const items = await api(`/api/pads/${sync.padId}/checkpoints`);
+            const items = await listVersions();
             list.replaceChildren(
-                ...items.map((cp) =>
+                ...items.map((v) =>
                     h(
                         'li',
                         {},
                         h(
                             'button',
-                            { class: 'history-item', 'data-id': cp.id, onclick: () => select(cp) },
-                            h('span', {}, formatTime(cp.created_at)),
-                            h('span', { class: 'muted' }, cp.kind === 'restore' ? 'Restored' : cp.title || 'Untitled'),
+                            { class: 'history-item', 'data-id': v.id, onclick: () => select(v) },
+                            h('span', {}, formatTime(v.time)),
+                            h('span', { class: 'muted' }, v.label),
                         ),
                     ),
                 ),
             );
-            if (items.length === 0)
-                list.append(
-                    h(
-                        'li',
-                        { class: 'muted empty' },
-                        'No saved versions yet. Versions are saved a minute after editing stops.',
-                    ),
-                );
+            if (items.length === 0) list.append(h('li', { class: 'muted empty' }, empty));
         } catch (err) {
             toast(err.message);
         }
     }
 
-    async function select(cp) {
+    async function select(v) {
         try {
-            const { text } = await api(`/api/pads/${sync.padId}/checkpoints/${cp.id}`);
-            selected = text;
+            selected = await get(v.id);
             for (const b of list.querySelectorAll('.history-item'))
-                b.classList.toggle('selected', b.dataset.id === String(cp.id));
+                b.classList.toggle('selected', b.dataset.id === String(v.id));
             show();
             restoreBtn.disabled = false;
         } catch (err) {
@@ -134,24 +163,23 @@ export function historyDrawer(sync, canWrite) {
         preview.hidden = showChanges;
         diff.hidden = !showChanges;
         if (selected === null) return;
-        if (showChanges) renderDiff(diff, selected, sync.text.toString());
-        else renderInto(preview, selected, { copyButtons: true });
+        if (showChanges) renderDiff(diff, selected, current());
+        else render(preview, selected);
     }
 
     restoreBtn.addEventListener('click', async () => {
         if (selected === null) return;
         restoreBtn.disabled = true;
-        await sync.restore(selected);
-        toast('Version restored. The restore can be undone from the history as well.');
+        await restore(selected);
         load();
     });
 
     function close() {
         drawer.remove();
-        sync.removeEventListener('checkpoint', load);
+        changes.removeEventListener('checkpoint', load);
     }
 
-    sync.addEventListener('checkpoint', load);
+    changes.addEventListener('checkpoint', load);
     document.body.append(drawer);
     load();
     return close;

@@ -34,7 +34,7 @@ export PHPAD_WRITE_BUFFER_SECONDS="${PHPAD_WRITE_BUFFER_SECONDS:-}" PHPAD_CONFIG
 stop() {
     kill -TERM "$web" 2> /dev/null && wait "$web"
     for _ in 1 2; do
-        php /usr/local/lib/phpad/fcgi-flush.php /run/php/phpad.sock /srv/phpad/htdocs/index.php || true
+        php /usr/local/lib/phpad/fcgi-flush.php /run/php/phpad.sock /srv/phpad/htdocs/index.php "$DATA" || true
         sleep 0.5
     done
     kill -QUIT "$fpm" 2> /dev/null && wait "$fpm"

@@ -36,7 +36,7 @@ final class PadStoreTest extends TestCase
     public function testMigrationsAreIdempotent(): void
     {
         Db::migrate($this->db, __DIR__ . '/../../app/migrations');
-        self::assertSame(3, $this->countRows('SELECT version FROM schema_version'));
+        self::assertSame(count(glob(__DIR__ . '/../../app/migrations/*.sql') ?: []), $this->countRows('SELECT version FROM schema_version'));
     }
 
     public function testExistingReturnsOnlyPadsThatExist(): void

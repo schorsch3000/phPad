@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Several sites on one installation:** with `'multitenant' => true` and a list of host names in `app_data/config.php`, each host gets its own folder `app_data/<host>/` with config, database and images. Another name for a site is a symlink to its folder. Unknown hosts get a 404. `check-config`, `migrate` and `cleanup` handle every tenant. See [docs/configuration.md](docs/configuration.md#several-sites-on-one-installation).
+- **Site style:** admins give the site its own colors, fonts and name under "Site style" (start page, or a pad's Admin menu). It looks like a pad with a CSS editor, starts with every variable explained, shows the result while typing, and "Publish" applies it to every open page without reloading it. The last 128 versions are in its history. `?nocustom` on any address shows the site without it. See [docs/features.md](docs/features.md#site-style).
+
+### Fixed
+
+- `init-config` ignored its options when they came after the data folder (`init-config app_data --access=private`). Options and folder may now come in any order, `--access private` works too, and an invalid value is reported before anything is created.
+
 ## v0.3.0 (2026-11-29)
 
 ### New

@@ -50,6 +50,42 @@ All in `app/bin/`, run with `php` on the server (in Docker: `docker compose exec
 
 **Upgrading from an older version** that used `config.json`: phPad still reads it (and logs a warning). `rewrite-config` turns it into a commented `config.php` with the same values and keeps the old file as `config.json.bak`.
 
+## Several sites on one installation
+
+One installation can serve several sites (tenants), each with its own host name, settings, passwords, pads and images. Switch it on in `app_data/config.php`, which then holds nothing but the list of host names:
+
+```php
+return [
+    'multitenant' => true,
+    'tenants' => [
+        'pad.example.com',
+        'www.pad.example.com',
+        'notes.example.org',
+    ],
+];
+```
+
+Each tenant has a folder in `app_data/` named exactly like its host, with the usual `config.php`, `phpad.sqlite` and `uploads/`:
+
+```
+app_data/
+├── config.php                 the list above
+├── pad.example.com/           config.php, phpad.sqlite, uploads/
+├── www.pad.example.com -> pad.example.com
+└── notes.example.org/
+```
+
+- **Create a tenant** with `php app/bin/init-config app_data/notes.example.org`, add its host to the list, and point the web server's `server_name` (and the TLS certificate) at it.
+- **A second name for the same site** is a symlink to its folder (or a folder with just a symlinked `config.php`). phPad identifies a tenant by the real path of its `config.php`, so both names share one database, one write buffer and the same live updates. Logins are per host name, though: the browser keeps the login cookie for the name it was set on.
+- **Logins belong to one site.** A login cookie is signed with the tenant's tag as well, so it is worthless on any other tenant, even one made by copying a `config.php` (same secret, same passwords). Still give each tenant its own secret: `init-config` does.
+- **Host names** in the list are written in lowercase, without port or trailing dot. phPad lowercases the `Host` header of each request and removes the port and a trailing dot, then looks for it in the list. A host that is not listed gets a plain 404, without phPad looking at any folder; one that is listed but has no `config.php` gets an error page and a line in the error log.
+- **`config.php` of the data folder** may then hold only `multitenant` and `tenants`. Settings in a tenant's `config.php` apply to that tenant only; nothing is inherited. `multitenant => false` (or no such key) is the normal single site.
+- **Tools:** `check-config`, `migrate` and `cleanup` given the data folder (or no folder) handle every tenant, each folder once. `init-config`, `rewrite-config` and `check-config` given a tenant's folder handle that tenant. `rewrite-config` refuses the list file.
+- **Shared between tenants:** APCu memory (the write buffers of all tenants; size `apc.shm_size` for all of them), the PHP-FPM workers, and nchan. Rate limit counters and live channels carry a tag of the tenant, so they never mix.
+- **Docker:** the `PHPAD_*` settings variables (`overrides.json`) apply to a single site only; with several tenants they are ignored, and `check-config` warns about them. The container's nginx answers every host name; it flushes and cleans up each tenant.
+
+**Turning a single site into a tenant:** stop PHP-FPM (so the write buffer is written back), move `config.php`, `phpad.sqlite*` and `uploads/` from `app_data/` into `app_data/<host>/`, write the list above as `app_data/config.php`, start PHP-FPM again.
+
 ## Environment variables
 
 Set in the PHP-FPM pool (`env[NAME] = value`), or for Docker in `docker-compose.yml`.
@@ -58,7 +94,7 @@ Set in the PHP-FPM pool (`env[NAME] = value`), or for Docker in `docker-compose.
 | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NCHAN_KEY`                                                                                                               | The publish key of the domain (required, secret). Docker generates one per start.                                                                                |
 | `PHPAD_APP_DIR`                                                                                                           | Where `app/` is, if not next to the webroot.                                                                                                                     |
-| `PHPAD_DATA_DIR`                                                                                                          | Where `app_data/` is, if not next to the webroot.                                                                                                                |
+| `PHPAD_DATA_DIR`                                                                                                          | Where `app_data/` is, if not next to the webroot. With several tenants, the folder with the list.                                                                |
 | `NCHAN_PUB_SOCKET`                                                                                                        | Publish to nchan over this Unix socket instead of TCP `127.0.0.1:8090` (see [Installation](installation.md#4-php-fpm-pool)). Set in the Docker image.            |
 | `PHPAD_CONFIG_CACHE_SECONDS`                                                                                              | How long the config is cached in APCu. Default 15; 0 reads it on every request.                                                                                  |
 | `PHPAD_WRITE_BUFFER_SECONDS`                                                                                              | How long new edits wait in APCu before they are written to the database together. Default 2; 0 writes each edit at once. See [Storage](storage.md#write-buffer). |
@@ -73,3 +109,4 @@ For developers; see also [Architecture](architecture.md).
 - `overrides.json` next to it is machine-written (the Docker entrypoint, from `PHPAD_*` variables) and wins over `config.php`; password lists are combined. So no tool ever rewrites the commented file.
 - Unknown keys produce warnings (`check-config`, and the PHP log on page loads).
 - A new option needs: `Config` (property, validation, `KNOWN_KEYS`, `toArray()`, `template()` with a comment), and the table above.
+- `multitenant` is the exception: it is not in `template()`, since it belongs only in the list file. `Tenants::hosts()` reads that file (cached in APCu like the config, `App::tenantHosts()`); without the word `multitenant` in it, the file is not even compiled, so a single site without APCu does not pay for the check. `App::run()` then resolves the host to the tenant's real folder (`Tenants::dataDir()`), which keys everything else: the database, APCu entries (config cache, write buffer, migration check), the rate limit counters (`Counter` scope) and the nchan channel names (`Tenants::tag()`).

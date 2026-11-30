@@ -8,6 +8,7 @@ import { h, icon, toast } from '../dom.js';
 import { getPresenterToken } from '../local.js';
 import { navigate } from '../router.js';
 import { renderInto, slideNotes, splitSlides } from '../markdown.js';
+import { siteTitle } from '../sitestyle.js';
 import { PadSync } from '../sync.js';
 import { showTitleInUrl, titleOf } from '../titlehash.js';
 
@@ -317,7 +318,7 @@ export function presentView(root, me, padId, pid) {
     }
 
     renderSlide();
-    document.title = 'Presentation · phPad';
+    document.title = `Presentation · ${siteTitle()}`;
 
     return () => {
         clearTimeout(idleTimer);
@@ -327,6 +328,6 @@ export function presentView(root, me, padId, pid) {
         timers.forEach(clearInterval);
         events?.close();
         sync.disconnect();
-        document.title = 'phPad';
+        document.title = siteTitle();
     };
 }

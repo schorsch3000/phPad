@@ -1,8 +1,9 @@
 // Reload after a deploy or a config change. Every API response carries X-Phpad-Version (a fingerprint
-// of the frontend build and config.json); when it differs from the version this page started with,
+// of the frontend build and config.php); when it differs from the version this page started with,
 // the page reloads, but only once nothing typed is still on its way to the server.
 
 import { toast } from './dom.js';
+import { noteStyle } from './sitestyle.js';
 
 const CHECK_EVERY = 60_000; // pages without other traffic ask this often; open pads talk every 15 s anyway
 
@@ -31,7 +32,10 @@ function reloadSoon() {
 export function watchVersion() {
     setInterval(() => {
         fetch('/api/me', { cache: 'no-store', credentials: 'same-origin' })
-            .then((res) => noteVersion(res.headers.get('X-Phpad-Version')))
+            .then((res) => {
+                noteVersion(res.headers.get('X-Phpad-Version'));
+                noteStyle(res.headers.get('X-Phpad-Style'));
+            })
             .catch(() => {});
     }, CHECK_EVERY);
 }

@@ -9,10 +9,12 @@ namespace Phpad;
  *
  * Cookie value: "<role>.<key_id>.<issued_at>.<mac>"
  *   key_id = short fingerprint of the password hash used to log in
- *   mac    = HMAC(server_secret, role.key_id.issued_at | password_hash)
+ *   mac    = HMAC(server_secret, [tenant |] role.key_id.issued_at | password_hash)
  *
  * Removing a password from the config makes its hash unfindable, so every cookie
- * issued with it stops verifying. Changing server_secret logs out everyone.
+ * issued with it stops verifying. Changing server_secret logs out everyone. With several tenants the
+ * tenant's tag is part of the mac, so a cookie is valid only for the site it was issued by, even when
+ * two tenants share the secret and a password (a tenant made by copying another one's config.php).
  */
 final readonly class Auth
 {
@@ -22,8 +24,12 @@ final readonly class Auth
     public const string USER = 'user';
     public const string ADMIN = 'admin';
 
+    /**
+     * @param string $tenant Tenants::tag() of the site, '' for a single installation
+     */
     public function __construct(
-        private Config $config
+        private Config $config,
+        private string $tenant = '',
     ) {}
 
     /**
@@ -90,7 +96,7 @@ final readonly class Auth
 
     private function mac(string $payload, string $hash): string
     {
-        return hash_hmac('sha256', $payload . '|' . $hash, $this->config->serverSecret);
+        return hash_hmac('sha256', ($this->tenant === '' ? '' : "{$this->tenant}|") . $payload . '|' . $hash, $this->config->serverSecret);
     }
 
     public function canRead(string $role): bool
