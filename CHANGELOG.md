@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.4.2 (2026-11-30)
+
+Fixes for several sites over HTTP/3 and for links in struck-through text, and a setting for who sees the list of all pads.
+
+### Before updating
+
+- **Without Docker, with several sites:** add `fastcgi_param HTTP_HOST $host;` to the `location = /index.php` block of your nginx config (see below). Single sites and the Docker image need nothing.
 
 ### New
 
