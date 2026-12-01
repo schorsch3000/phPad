@@ -29,7 +29,7 @@ Repo layout:
 htdocs/            webroot: index.php, assets/ (esbuild output, gitignored, built by make)
 app/
   src/             PHP classes (App with the route table, Config, Auth, Db, PadStore, UpdateBuffer, ..., Nchan.php)
-  bin/             CLI: init-config, hash-password, check-config, rewrite-config, migrate, cleanup
+  bin/             CLI: init-config, hash-password, password-cycle, check-config, rewrite-config, migrate, cleanup
   migrations/      numbered .sql files
   templates/       the HTML shell
 app_data/          local development data (gitignored)

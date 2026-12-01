@@ -6,6 +6,7 @@ Logins last up to 400 days (the longest browsers keep a cookie). Each login stay
 
 - **Add a password:** append its hash (from `app/bin/hash-password`) to the list in `config.php`.
 - **Change a password without locking anyone out:** add the new hash and hand out the new password. Remove the old hash once people have switched. Everyone still logged in with the old password is then logged out.
+- **Change the user password regularly:** `app/bin/password-cycle 2` adds a new user password and keeps only the newest 2, so the one before still works for a while. It reads the password from stdin, so it can run from cron (`pwgen 16 1 | tee new-password | php app/bin/password-cycle 2`). It rewrites `config.php` like `rewrite-config`.
 - **Revoke a leaked password at once:** remove its hash. Every login made with it stops working within 15 seconds (the config cache), and connections that are already open stop receiving live updates.
 - **Log out everyone:** set `server_secret` to a new random value, for example from `php -r 'echo bin2hex(random_bytes(32)), "\n";'`.
 
