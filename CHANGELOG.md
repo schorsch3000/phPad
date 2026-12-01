@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.0 (2026-12-01)
+
+A tool to change the user password regularly.
+
+### Before updating
+
+- Nothing to do besides the update.
+
+### New
+
+- **`app/bin/password-cycle [folder or host] <number>`** adds a user password and removes the oldest user passwords beyond `<number>`, so the previous password keeps working for a while. It asks for the password, or reads it from stdin (e.g. from cron), and rewrites `config.php` like `rewrite-config`. With several sites, give the tenant's host or folder. See [docs/operations.md](docs/operations.md#passwords).
+
 ## v0.4.2 (2026-11-30)
 
 Fixes for several sites over HTTP/3 and for links in struck-through text, and a setting for who sees the list of all pads.
