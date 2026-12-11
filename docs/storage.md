@@ -62,10 +62,12 @@ presentations (id TEXT PRIMARY KEY, pad_id TEXT, control_hash TEXT, slide INT,
 counters      (rate limits without APCu)
 styles        (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT, hash TEXT, title TEXT, created_at INT)
               -- the site style, one row per publish, the newest in use; the newest 128 are kept
+pad_tags      (pad INT, tag TEXT, PRIMARY KEY (pad, tag)) WITHOUT ROWID
+              -- index (tag, pad); tags normalized (Tags::normalize())
 schema_version(version INT)
 ```
 
-- `updates` and `checkpoints` refer to the pad by `pads.num`, a small integer (a trigger numbers new pads), instead of repeating the 22-character id in every row and index entry. `uploads` and `presentations` keep `pad_id`: they have few rows.
+- `updates` and `checkpoints` refer to the pad by `pads.num`, a small integer (a trigger numbers new pads), instead of repeating the 22-character id in every row and index entry. `uploads` and `presentations` keep `pad_id`: they have few rows. `pad_tags` uses `pads.num` too.
 - An `updates` row is a batch: all updates of one pad from one write-buffer flush, or from one POST without the buffer. `seq` is the number of its last update; `data` holds the updates one after the other, and `parts` per update its distance below `seq` and its length (two 32-bit big-endian numbers), or is NULL for a single update. `PadStore::load()` unpacks them, so the API returns each update with its own number. A row per update would cost most of the SD card writes: on a Raspberry Pi with 60 people typing, about 680 bytes written per edit of perhaps 50 bytes, against about 200 with batches.
 - A pad's current document is its newest checkpoint `state` plus every update with a number above `upto_seq` (plus what is still in the write buffer). A batch that reaches beyond a checkpoint stays until the next one; `load()` skips the updates in it the checkpoint covers.
 - Deleting a pad removes the rows in all tables and the image files.

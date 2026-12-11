@@ -22,6 +22,7 @@ $check = static function (string $dir, string $indent = ''): int {
     printf("%saccess:       %s\n", $indent, $config->access);
     printf("%spasswords:    %d user, %d admin\n", $indent, count($config->passwords['user']), count($config->passwords['admin']));
     printf("%spad_list:     %s\n", $indent, $config->padList);
+    printf("%stags:         %s\n", $indent, $config->tags);
     printf("%suploads:      %s (max %d bytes%s)\n", $indent, $config->uploadMode, $config->uploadMaxBytes, $config->uploadMode === 'expire' ? ", kept {$config->uploadTtlDays} days" : '');
     printf("%scode_theme:   %s\n", $indent, $config->codeTheme);
     printf("%ssend_delay:   %d ms\n", $indent, $config->sendDelayMs);

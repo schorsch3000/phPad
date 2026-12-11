@@ -754,6 +754,122 @@ input {
     padding: 16px;
 }
 
+/* --- tags --------------------------------------------------------------- */
+
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--subtle);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+span.tag {
+    cursor: default;
+}
+a.tag:hover,
+button.tag:hover {
+    border-color: var(--accent-line);
+}
+.tag[aria-pressed='true'] {
+    background: var(--accent-bg);
+    border-color: transparent;
+    color: var(--accent-fg);
+}
+.tag-count {
+    color: var(--muted);
+    font-size: 12px;
+}
+.tag[aria-pressed='true'] .tag-count {
+    color: inherit;
+    opacity: 0.8;
+}
+.tag-wrap {
+    display: inline-flex;
+    align-items: center;
+}
+.tag-wrap .tag {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right: 0;
+}
+.tag-remove {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 6px 0 4px;
+    border: 1px solid var(--border);
+    border-left: 0;
+    border-radius: 0 12px 12px 0;
+    background: var(--subtle);
+    color: var(--muted);
+    cursor: pointer;
+}
+.tag-remove:hover {
+    color: var(--danger);
+}
+.pad-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 5px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+}
+.tag-input {
+    width: 140px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px dashed var(--border-strong);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+}
+.home-tags {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 32px;
+}
+.home-main.wide {
+    max-width: 880px;
+    gap: 12px;
+}
+.home-main.wide .toolbar,
+.pads-list {
+    width: 100%;
+}
+.home-main.wide .toolbar {
+    flex-wrap: wrap;
+}
+.pads-heading {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.admin-table .tag-list {
+    gap: 4px;
+}
+
 /* --- pad ---------------------------------------------------------------- */
 
 .pad {

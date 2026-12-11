@@ -133,4 +133,26 @@ final class AuthTest extends TestCase
         $default = new Auth($this->config([]));
         self::assertSame([false, false, true], [$default->canList(Auth::ANON), $default->canList(Auth::USER), $default->canList(Auth::ADMIN)], 'admins only by default');
     }
+
+    public function testTagsAreForWhoMayListAndEditAndSetAsTheSettingSays(): void
+    {
+        $cases = [
+            // tags, pad_list, access => [see, edit] for anon, user, admin
+            ['off', 'everyone', 'public', [[false, false], [false, false], [false, false]]],
+            ['editors', 'everyone', 'public', [[true, true], [true, true], [true, true]]],
+            ['admins', 'everyone', 'public', [[true, false], [true, false], [true, true]]],
+            // readers who cannot edit see no tags, even if they may list
+            ['editors', 'everyone', 'public-read', [[false, false], [true, true], [true, true]]],
+            // nor those who may edit but not list
+            ['editors', 'admins', 'public', [[false, false], [false, false], [true, true]]],
+            ['editors', 'logged-in', 'private', [[false, false], [true, true], [true, true]]],
+            ['admins', 'logged-in', 'private', [[false, false], [true, false], [true, true]]],
+        ];
+        foreach ($cases as [$tags, $padList, $access, $expected]) {
+            $auth = new Auth(Config::fromArray(['access' => $access, 'server_secret' => str_repeat('x', 32), 'pad_list' => $padList, 'tags' => $tags]));
+            foreach ([Auth::ANON, Auth::USER, Auth::ADMIN] as $i => $role) {
+                self::assertSame($expected[$i], [$auth->canSeeTags($role), $auth->canEditTags($role)], "$tags / $padList / $access: $role");
+            }
+        }
+    }
 }

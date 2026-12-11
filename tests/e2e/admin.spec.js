@@ -17,7 +17,7 @@ test('admins list all pads and delete one; people on it see that it is gone', as
     const admin = await newUser(browser, 'Admin');
     await login(admin.page, 'admin');
     await admin.page.goto('/');
-    await admin.page.getByRole('button', { name: 'All pads' }).click();
+    await admin.page.getByRole('link', { name: 'All pads' }).click();
     const row = admin.page.locator('.admin-table tr', { hasText: 'To be deleted' });
     await expect(row).toBeVisible();
 
@@ -116,7 +116,7 @@ test('admins search pads by title and text', async ({ browser }) => {
     const admin = await newUser(browser, 'Admin');
     await login(admin.page, 'admin');
     await admin.page.goto('/');
-    await admin.page.getByRole('button', { name: 'All pads' }).click();
+    await admin.page.getByRole('link', { name: 'All pads' }).click();
     const search = admin.page.getByRole('searchbox', { name: 'Search pads' });
 
     await search.fill('TOMATOES');
@@ -156,9 +156,9 @@ test('with pad_list "logged-in", users get the list of all pads, without delete 
 
     // on the start page too; people who are not logged in get neither
     await user.page.goto('/');
-    await expect(user.page.getByRole('button', { name: 'All pads' })).toBeVisible();
+    await expect(user.page.getByRole('link', { name: 'All pads' })).toBeVisible();
     const anon = await newUser(browser, 'Anon');
     await anon.page.goto('/');
     await expect(anon.page.getByRole('heading', { name: 'Recently opened' })).toBeVisible();
-    await expect(anon.page.getByRole('button', { name: 'All pads' })).toHaveCount(0);
+    await expect(anon.page.getByRole('link', { name: 'All pads' })).toHaveCount(0);
 });

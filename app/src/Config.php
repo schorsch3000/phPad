@@ -19,6 +19,9 @@ final readonly class Config
     public const string PAD_LIST_ADMINS = 'admins';
     public const string PAD_LIST_LOGGED_IN = 'logged-in';
     public const string PAD_LIST_EVERYONE = 'everyone';
+    public const string TAGS_OFF = 'off';
+    public const string TAGS_ADMINS = 'admins';
+    public const string TAGS_EDITORS = 'editors';
 
     /**
      * Color schemes for code highlighting (defined in frontend/src/style.css). Users can override the default.
@@ -38,6 +41,7 @@ final readonly class Config
         'code_theme' => true,
         'send_delay_ms' => true,
         'pad_list' => true,
+        'tags' => true,
         // only meaningful in the config.php of a multi-tenant installation (Tenants); false is accepted here
         'multitenant' => true,
     ];
@@ -52,6 +56,7 @@ final readonly class Config
         public array $passwords,
         public string $uploadMode,
         public string $padList,
+        public string $tags,
         public int $uploadTtlDays,
         public int $uploadMaxBytes,
         public int $keepAllDays,
@@ -209,6 +214,7 @@ final readonly class Config
             $this->passwords,
             $this->uploadMode,
             $this->padList,
+            $this->tags,
             $this->uploadTtlDays,
             $this->uploadMaxBytes,
             $this->keepAllDays,
@@ -241,6 +247,7 @@ final readonly class Config
             'server_secret' => $this->serverSecret,
             'passwords' => $this->passwords,
             'pad_list' => $this->padList,
+            'tags' => $this->tags,
             'uploads' => ['mode' => $this->uploadMode, 'ttl_days' => $this->uploadTtlDays, 'max_bytes' => $this->uploadMaxBytes],
             'history' => ['keep_all_days' => $this->keepAllDays, 'daily_days' => $this->dailyDays, 'weekly_days' => $this->weeklyDays],
             'code_theme' => $this->codeTheme,
@@ -297,6 +304,14 @@ final readonly class Config
                 //   'everyone'   everyone who may read (with 'access' => 'private', that is logged-in only)
                 // Deleting pads stays with admins.
                 'pad_list' => {$e($v['pad_list'])},
+
+                // Tags on pads, and a list of them on the start page that leads to the pads with a tag. Only
+                // people who may see the list of all pads ('pad_list') and may edit pads ('access') see tags.
+                //   'off'      no tags; tags set before stay stored, unseen, until they are switched on again
+                //   'admins'   only admins set and change tags
+                //   'editors'  everyone who sees them sets and changes tags, and creates new ones
+                // Renaming and merging tags stays with admins.
+                'tags' => {$e($v['tags'])},
 
                 // Image uploads. Uploading always needs a password, whatever 'access' says.
                 'uploads' => [
@@ -390,6 +405,11 @@ final readonly class Config
             throw new \RuntimeException('config: "pad_list" must be "admins", "logged-in" or "everyone"');
         }
 
+        $tags = $data['tags'] ?? self::TAGS_OFF;
+        if (!in_array($tags, [self::TAGS_OFF, self::TAGS_ADMINS, self::TAGS_EDITORS], true)) {
+            throw new \RuntimeException('config: "tags" must be "off", "admins" or "editors"');
+        }
+
         $history = $data['history'] ?? [];
 
         $codeTheme = $data['code_theme'] ?? 'dracula';
@@ -413,6 +433,7 @@ final readonly class Config
             $passwords,
             $uploadMode,
             $padList,
+            $tags,
             self::positiveInt($uploads, 'ttl_days', 30, 'uploads'),
             self::positiveInt($uploads, 'max_bytes', 5_000_000, 'uploads'),
             self::positiveInt($history, 'keep_all_days', 7, 'history'),

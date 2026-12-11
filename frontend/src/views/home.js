@@ -4,12 +4,14 @@ import { api } from '../api.js';
 import { formatTime, h, icon, toast } from '../dom.js';
 import { forgetPad, getRecent } from '../local.js';
 import { navigate } from '../router.js';
+import { loadTagCounts, tagChip, tagsPath } from '../tags.js';
 import { padPath } from '../titlehash.js';
-import { padListDialog } from './admin.js';
 import { joinDialog } from './join.js';
 
 export function homeView(root, me) {
     const list = h('ul', { class: 'recent' });
+    const tagList = h('div', { class: 'tag-list' });
+    const tagSection = h('section', { class: 'home-tags', hidden: true }, h('h2', {}, 'Tags'), tagList);
     // pads the server no longer has (deleted by an admin, or from another server); null until asked
     let missing = null;
     const removeMissing = h(
@@ -85,6 +87,17 @@ export function homeView(root, me) {
         }
     }
 
+    /** The tags with their number of pads; each leads to the list of its pads. Hidden while there are none. */
+    async function loadTags() {
+        try {
+            const counts = await loadTagCounts();
+            tagList.replaceChildren(...counts.map(({ tag, count }) => tagChip(tag, { count, href: tagsPath([tag]) })));
+            tagSection.hidden = counts.length === 0;
+        } catch {
+            // no tags shown
+        }
+    }
+
     async function createPad() {
         try {
             const { id } = await api('/api/pads', { method: 'POST' });
@@ -117,8 +130,15 @@ export function homeView(root, me) {
                     { class: 'row-8' },
                     me.can_list &&
                         h(
-                            'button',
-                            { class: 'btn', onclick: () => padListDialog({ canDelete: me.role === 'admin' }) },
+                            'a',
+                            {
+                                class: 'btn',
+                                href: '/pads',
+                                onclick: (e) => {
+                                    e.preventDefault();
+                                    navigate('/pads');
+                                },
+                            },
                             'All pads',
                         ),
                     me.role === 'admin' &&
@@ -151,6 +171,7 @@ export function homeView(root, me) {
                         'Markdown guide',
                     ),
                 ),
+                me.can_see_tags && tagSection,
                 h('div', { class: 'recent-head' }, h('h2', {}, 'Recently opened'), me.can_read && removeMissing),
                 me.can_read ? list : h('p', { class: 'muted' }, 'This server is private. Log in to open pads.'),
             ),
@@ -158,5 +179,6 @@ export function homeView(root, me) {
     );
     renderList();
     if (me.can_read) checkMissing();
+    if (me.can_see_tags) loadTags();
     return () => {};
 }

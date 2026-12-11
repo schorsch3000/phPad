@@ -8,6 +8,7 @@ declare(strict_types=1);
 //   PHPAD_ACCESS                               public | public-read | private
 //   PHPAD_UPLOADS                              off | on | expire
 //   PHPAD_PAD_LIST                             admins | logged-in | everyone
+//   PHPAD_TAGS                                 off | admins | editors
 //   PHPAD_CODE_THEME                           dracula | github | one | solarized | nord | monokai | gruvbox
 // Unset variables leave the setting to config.php.
 
@@ -24,7 +25,7 @@ foreach (['admin' => 'PHPAD_ADMIN_PASSWORD', 'user' => 'PHPAD_USER_PASSWORD'] as
     $old = $previous['passwords'][$role][0] ?? null;
     $overrides['passwords'][$role] = [is_string($old) && password_verify($password, $old) ? $old : password_hash($password, PASSWORD_DEFAULT)];
 }
-foreach (['PHPAD_ACCESS' => ['access'], 'PHPAD_PAD_LIST' => ['pad_list'], 'PHPAD_UPLOADS' => ['uploads', 'mode'], 'PHPAD_CODE_THEME' => ['code_theme']] as $env => $path) {
+foreach (['PHPAD_ACCESS' => ['access'], 'PHPAD_PAD_LIST' => ['pad_list'], 'PHPAD_TAGS' => ['tags'], 'PHPAD_UPLOADS' => ['uploads', 'mode'], 'PHPAD_CODE_THEME' => ['code_theme']] as $env => $path) {
     $value = getenv($env);
     if ($value === false || $value === '') {
         continue;

@@ -120,4 +120,20 @@ final readonly class Auth
     {
         return $this->config->access === Config::ACCESS_PUBLIC || $role !== self::ANON;
     }
+
+    /**
+     * May see tags: they are on ('tags' in the config), and the role may both list and edit pads.
+     */
+    public function canSeeTags(string $role): bool
+    {
+        return $this->config->tags !== Config::TAGS_OFF && $this->canList($role) && $this->canWrite($role);
+    }
+
+    /**
+     * May set a pad's tags (and create new ones): everyone who sees them with 'editors', else admins.
+     */
+    public function canEditTags(string $role): bool
+    {
+        return $this->canSeeTags($role) && ($this->config->tags === Config::TAGS_EDITORS || $role === self::ADMIN);
+    }
 }

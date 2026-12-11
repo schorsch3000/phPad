@@ -36,6 +36,7 @@ const loadPad = () => load(() => import('./views/pad.js'));
 const loadPresent = () => load(() => import('./views/present.js'));
 const loadHelp = () => load(() => import('./views/help.js'));
 const loadStyle = () => load(() => import('./views/style.js'));
+const loadPads = () => load(() => import('./views/pads.js'));
 
 /** Each view returns a cleanup function that is called before the next view renders. */
 let cleanup = () => {};
@@ -68,6 +69,13 @@ async function render() {
     if ((m = path.match(/^\/p\/([A-Za-z0-9_-]{22})\/present\/([A-Za-z0-9_-]{22})(?:\/[^/]*)?$/))) {
         if (!me.can_read) me = await joinDialog(me, { askName: false });
         cleanup = me.can_read ? (await loadPresent()).presentView(app, me, m[1], m[2]) : homeView(app, me);
+    } else if (path === '/pads') {
+        if (me.role === 'anon' && !me.can_list) me = await joinDialog(me, { askName: false, forcePassword: true });
+        if (me.can_list) cleanup = (await loadPads()).padsView(app, me);
+        else {
+            toast('You cannot see the list of all pads.');
+            cleanup = homeView(app, me);
+        }
     } else if (path === '/help') {
         cleanup = (await loadHelp()).helpView(app);
     } else if (path === '/admin/style') {

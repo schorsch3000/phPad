@@ -61,6 +61,22 @@ final class ConfigTest extends TestCase
         self::assertSame([], array_diff(array_keys($values), array_keys($known)), 'toArray() has a setting KNOWN_KEYS does not know');
     }
 
+    public function testTagsDefaultToOffAndAreChecked(): void
+    {
+        self::assertSame('off', $this->config()->tags);
+        foreach (['off', 'admins', 'editors'] as $value) {
+            self::assertSame($value, $this->config(['tags' => $value])->tags);
+        }
+        foreach (['on', 'users', true, ''] as $bad) {
+            try {
+                $this->config(['tags' => $bad]);
+                self::fail('accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                self::assertSame('config: "tags" must be "off", "admins" or "editors"', $e->getMessage());
+            }
+        }
+    }
+
     public function testUnknownCodeThemeIsRejected(): void
     {
         $this->expectExceptionMessage('config: "code_theme" must be one of dracula, github');

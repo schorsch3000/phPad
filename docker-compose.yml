@@ -19,6 +19,7 @@ services:
       PHPAD_ACCESS: public-read # public | public-read | private
       PHPAD_UPLOADS: 'on' # off | on | expire
       # PHPAD_PAD_LIST: admins # who sees the list of all pads: admins | logged-in | everyone
+      # PHPAD_TAGS: off # who sets tags on pads: off | admins | editors
       # PHPAD_CODE_THEME: dracula
       # PHPAD_SEND_DELAY_MS: 250 # how long browsers collect keystrokes; less is faster, more saves CPU
     volumes:

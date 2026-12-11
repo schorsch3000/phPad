@@ -14,6 +14,7 @@ import { siteTitle } from '../sitestyle.js';
 import { PadSync } from '../sync.js';
 import { codeThemePicker, colorModePicker } from '../theme.js';
 import { showTitleInUrl, titleOf } from '../titlehash.js';
+import { padTagBar } from '../tags.js';
 import { setBusyCheck } from '../version.js';
 import { deletePad, padListDialog } from './admin.js';
 import { historyDrawer } from './history.js';
@@ -260,7 +261,11 @@ export function padView(root, me, padId) {
             }
         });
 
-        root.append(h('div', { class: 'pad' }, header, main, footer, fileInput));
+        // the pad's tags, for those who may see them (tags.js); someone else's change arrives as an event
+        const tagBar = me.can_see_tags && padTagBar(padId, { canEdit: me.can_edit_tags });
+        if (tagBar) sync.addEventListener('tags', tagBar.refresh);
+
+        root.append(h('div', { class: 'pad' }, header, tagBar && tagBar.element, main, footer, fileInput));
         applyView(getView());
 
         // --- status

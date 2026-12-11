@@ -40,6 +40,7 @@ final readonly class App
         private Presentations $presentations,
         private Uploads $uploads,
         private Styles $styles,
+        private Tags $tags,
         private Publisher $publisher,
         private Counter $counter,
         private string $webRoot,
@@ -101,6 +102,7 @@ final readonly class App
             $presentations,
             $uploads,
             $styles,
+            new Tags($db),
             new NchanPublisher(),
             $counter,
             $webRoot,
@@ -217,6 +219,7 @@ final readonly class App
         $routes = [
             ['GET', '#^/$#', fn(array $m): never => $this->shell()],
             ['GET', '#^/help$#', fn(array $m): never => $this->shell()],
+            ['GET', '#^/pads$#', fn(array $m): never => $this->shell()],
             // the style editor shows the site without its custom style, so a broken one cannot lock the admin out
             ['GET', '#^/admin/style$#', fn(array $m): never => $this->shell(customStyle: false)],
             ['GET', '#^/custom/([0-9a-f]{16})\.css$#', fn(array $m): never => $this->customCss($m[0])],
@@ -247,6 +250,10 @@ final readonly class App
             ['POST', "#^/api/presentations/$id/heartbeat\$#", fn(array $m): never => $this->presentationHeartbeat($m[0])],
             ['POST', "#^/api/presentations/$id/end\$#", fn(array $m): never => $this->presentationEnd($m[0])],
             ['GET', '#^/api/pads/all$#', fn(array $m): never => $this->allPads()],
+            ['GET', "#^/api/pads/$id/tags\$#", fn(array $m): never => $this->padTags($m[0])],
+            ['PUT', "#^/api/pads/$id/tags\$#", fn(array $m): never => $this->setPadTags($m[0])],
+            ['GET', '#^/api/tags$#', fn(array $m): never => $this->tagCounts()],
+            ['POST', '#^/api/tags/rename$#', fn(array $m): never => $this->renameTag()],
             ['GET', "#^/events/pad/$id\$#", fn(array $m): never => $this->subscribePad($m[0])],
             ['GET', "#^/events/presentation/$id\$#", fn(array $m): never => $this->subscribePresentation($m[0])],
         ];
@@ -310,6 +317,8 @@ final readonly class App
             'can_read' => $this->auth->canRead($this->role),
             'can_write' => $this->auth->canWrite($this->role),
             'can_list' => $this->auth->canList($this->role),
+            'can_see_tags' => $this->auth->canSeeTags($this->role),
+            'can_edit_tags' => $this->auth->canEditTags($this->role),
             'csrf' => $this->auth->csrfToken($this->cookie, $this->now),
             'uploads' => $this->role === Auth::ANON ? Config::UPLOADS_OFF : $this->config->uploadMode,
             'code_theme' => $this->config->codeTheme,
@@ -426,11 +435,20 @@ final readonly class App
 
     // --- pads -----------------------------------------------------------------
 
+    /**
+     * Body (optional): {tags: [...]}, a new pad that starts with these tags.
+     */
     private function createPad(): never
     {
         $this->requireWrite();
         $this->rateLimit('create', 60, 3600);
-        Http::json(['id' => $this->pads->create($this->now)], 201);
+        $tags = trim(Http::body(10_000)) === '' ? [] : Http::jsonBody(10_000)['tags'] ?? [];
+        $tags = $tags === [] ? [] : $this->tagsFromRequest($tags);
+        $id = $this->pads->create($this->now);
+        if ($tags !== []) {
+            $this->tags->set($id, $tags);
+        }
+        Http::json(['id' => $id], 201);
     }
 
     /**
@@ -702,7 +720,111 @@ final readonly class App
         if (mb_strlen($query, 'UTF-8') > 200) {
             throw new HttpError(400, 'Search text too long');
         }
-        Http::json($query === '' ? $this->pads->all() : $this->pads->search($query));
+        // ?tag=a&tag=b: pads with both. PHP keeps only the last of repeated names without [], so read the query string.
+        $filter = [];
+        foreach (explode('&', (string) ($_SERVER['QUERY_STRING'] ?? '')) as $pair) {
+            [$name, $value] = [...explode('=', $pair, 2), ''];
+            if (urldecode($name) === 'tag') {
+                $filter[] = urldecode($value);
+            }
+        }
+        $seeTags = $this->auth->canSeeTags($this->role);
+        if ($filter !== [] && !$seeTags) {
+            throw new HttpError(403, 'Not allowed to see tags');
+        }
+        try {
+            $filter = Tags::normalizeList($filter);
+        } catch (\InvalidArgumentException $e) {
+            throw new HttpError(400, $e->getMessage());
+        }
+        $pads = $query === '' ? $this->pads->all($filter) : $this->pads->search($query, tags: $filter);
+        if ($seeTags) {
+            $byPad = $this->tags->byPad();
+            $pads = array_map(static fn(array $pad): array => [...$pad, 'tags' => $byPad[$pad['id']] ?? []], $pads);
+        }
+        Http::json($pads);
+    }
+
+    // --- tags -----------------------------------------------------------------
+
+    private function requireSeeTags(): void
+    {
+        if ($this->config->tags === Config::TAGS_OFF) {
+            throw new HttpError(404, 'Tags are switched off');
+        }
+        if (!$this->auth->canSeeTags($this->role)) {
+            throw $this->role === Auth::ANON ? new HttpError(401, 'Login required') : new HttpError(403, 'Not allowed to see tags');
+        }
+    }
+
+    private function requireEditTags(): void
+    {
+        $this->requireSeeTags();
+        if (!$this->auth->canEditTags($this->role)) {
+            throw new HttpError(403, 'Only admins set tags');
+        }
+    }
+
+    /**
+     * Tags from a request body, normalized; 403 unless the role may set tags, 400 if they cannot be tags.
+     *
+     * @return list<string>
+     */
+    private function tagsFromRequest(mixed $tags): array
+    {
+        $this->requireEditTags();
+        try {
+            return Tags::normalizeList($tags);
+        } catch (\InvalidArgumentException $e) {
+            throw new HttpError(400, $e->getMessage());
+        }
+    }
+
+    private function padTags(string $id): never
+    {
+        $this->requireSeeTags();
+        $this->requirePad($id);
+        Http::json(['tags' => $this->tags->of($id)]);
+    }
+
+    /**
+     * Body: {tags: [...]}, the pad's whole list. Answers with it as stored (normalized, sorted).
+     */
+    private function setPadTags(string $id): never
+    {
+        $tags = $this->tagsFromRequest(Http::jsonBody(10_000)['tags'] ?? null);
+        $this->requirePad($id);
+        $this->rateLimit('tags', 600, 3600);
+        $this->tags->set($id, $tags);
+        // only that they changed: readers of the pad get the message too, and may not see tags
+        $this->publisher->publish($this->channel('pad', $id), ['type' => 'tags', 'client' => $this->clientId()]);
+        Http::json(['tags' => $tags]);
+    }
+
+    private function tagCounts(): never
+    {
+        $this->requireSeeTags();
+        Http::json($this->tags->counts());
+    }
+
+    /**
+     * Body: {from, to}. Renames a tag on every pad, or merges it into to if that exists. Admins only.
+     */
+    private function renameTag(): never
+    {
+        $this->requireSeeTags();
+        $this->requireAdmin();
+        $body = Http::jsonBody(1_000);
+        if (!is_string($body['from'] ?? null) || !is_string($body['to'] ?? null)) {
+            throw new HttpError(400, 'Expected from and to: tag names');
+        }
+        try {
+            $from = Tags::normalize($body['from']);
+            $to = Tags::normalize($body['to']);
+        } catch (\InvalidArgumentException $e) {
+            throw new HttpError(400, $e->getMessage());
+        }
+        Http::json(['tag' => $to, 'pads' => $this->tags->rename($from, $to)]);
     }
 
     // --- custom style ---------------------------------------------------------

@@ -64,6 +64,7 @@ Pages (they all serve the same app shell):
 - `GET /p/{id}[/{title}]` — a pad. The title part only makes links readable; it is ignored.
 - `GET /p/{id}/present/{pid}[/{title}]` — following a presentation.
 - `GET /help` — the Markdown guide.
+- `GET /pads[?tag=…&tag=…]` — the list of all pads as a page, filtered by tags (`pad_list`).
 - `GET /admin/style` — the site style editor (admins; the page renders without the custom style).
 - `GET /custom/{hash}.css` — a published site style (`Styles`), `Cache-Control: immutable`. Public, like the built assets.
 
@@ -71,13 +72,13 @@ Auth:
 
 - `POST /api/login {password}` — sets the cookie and returns the role.
 - `POST /api/logout`
-- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, `can_read`, `can_write`, `can_list` (the list of all pads, `pad_list`), the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
+- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, `can_read`, `can_write`, `can_list` (the list of all pads, `pad_list`), `can_see_tags` and `can_edit_tags` (`tags`), the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
 
 Any request with the header `X-Phpad-Flush` first writes back the write buffer (see [Storage](storage.md#write-buffer)).
 
 Pads:
 
-- `POST /api/pads` (write) — creates a pad and returns its id.
+- `POST /api/pads [{tags}]` (write) — creates a pad and returns its id. With `tags`, it starts with them (403 unless the caller may set tags).
 - `GET /api/pads?ids={id},{id},…` (read) — which of these pads (at most 100) exist, for the start page's recent list. IDs cannot be guessed, so this reveals nothing a request per pad would not.
 - `GET /api/pads/{id}[?after={seq}]` (read) — returns the title, the newest checkpoint state and the updates after it, base64-encoded.
 - `POST /api/pads/{id}/updates` (write) — body: `{steps: [{t, u}]}`, 1–100 Yjs updates (base64) with ms offsets 0–5000. Gives each its own sequence number, stores them (in the write buffer, then as one row per pad and flush; see [Storage](storage.md)), and publishes `{type:"update", seq, steps, client}` (`seq` of the last step).
@@ -104,7 +105,14 @@ Presentations:
 - `POST /api/presentations/{pid}/end {token}` — the end button.
 - `GET /api/presentations/{pid}` — the current slide and whether it has ended. Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.
 
-- `GET /api/pads/all[?q=text]` (whom `pad_list` allows: admins by default; 401/403 otherwise) — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match.
+- `GET /api/pads/all[?q=text][&tag=…&tag=…]` (whom `pad_list` allows: admins by default; 401/403 otherwise) — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match. With `tag` (repeated), only pads that have all of them (403 for whoever may not see tags). For those who may see tags, each pad has its `tags`.
+
+Tags (404 with `tags` off; 401/403 for whoever may not see them, see [Features](features.md#tags)):
+
+- `GET /api/tags` — `[{tag, count}]`, every tag in use with its number of pads, by name.
+- `GET /api/pads/{id}/tags` — `{tags}`.
+- `PUT /api/pads/{id}/tags {tags}` (whoever may set tags) — replaces the pad's tags, returns them normalized and sorted (400 for one that cannot be a tag), and publishes `{type:"tags", client}` to the pad's channel. The message has no tags: readers of the pad receive it too.
+- `POST /api/tags/rename {from, to}` (admin) — renames a tag on every pad, or merges it into `to` if that exists. Returns `{tag, pads}`.
 
 Admin:
 

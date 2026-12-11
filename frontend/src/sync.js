@@ -262,6 +262,9 @@ export class PadSync extends EventTarget {
                 this.lastCheckpointAt = Date.now();
                 this.emit('checkpoint');
                 break;
+            case 'tags': // someone changed the pad's tags (the message has no tags: readers may not see them)
+                if (msg.client !== clientId) this.emit('tags');
+                break;
             case 'deleted':
                 this.markDeleted();
                 break;

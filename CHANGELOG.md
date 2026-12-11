@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Tags on pads.
+
+### Before updating
+
+- **Back up `app_data/`** as before every update. The first request adds one small table (migration 005, for the tags).
+- Nothing else changes: tags are off until you switch them on.
+
+### New
+
+- **Tags:** with `'tags' => 'editors'` (or `'admins'`) in `config.php` (Docker: `PHPAD_TAGS`), pads get tags. A bar under a pad's toolbar shows them and, for whoever may set them, adds them with suggestions from the tags in use, naming a tag that would be new. The start page lists the tags with their number of pads; a click opens the list of the pads with that tag (`/pads?tag=…`, more tags narrow it), with "New pad tagged …". Admins rename or merge tags. Only people who may both see the list of all pads (`pad_list`) and edit pads see tags. See [docs/features.md](docs/features.md#tags).
+- "All pads" on the start page is now a page of its own, `/pads`, so a filtered list can be bookmarked.
+
+### For developers
+
+- `GET /api/me` has `can_see_tags` and `can_edit_tags`. New endpoints: `GET /api/tags`, `GET`/`PUT /api/pads/{id}/tags`, `POST /api/tags/rename`; `POST /api/pads` takes `{tags}`, `GET /api/pads/all` takes `tag` (repeated) and returns each pad's `tags`. The pad channel gets `{type:"tags"}`. See [docs/architecture.md](docs/architecture.md#endpoints).
+- `padTable()` in `frontend/src/views/admin.js` renders a list of pads for both the dialog and the `/pads` page.
+
 ## v0.5.0 (2026-12-01)
 
 A tool to change the user password regularly.

@@ -285,12 +285,16 @@ final readonly class PadStore
     }
 
     /**
+     * All pads, newest first; with $tags, only those that have every one of them.
+     *
+     * @param list<string> $tags normalized (Tags::normalize())
      * @return list<array{id: string, title: string, created_at: int, updated_at: int}>
      */
-    public function all(): array
+    public function all(array $tags = []): array
     {
-        $stmt = $this->db->prepare('SELECT id, title, created_at, updated_at FROM pads ORDER BY updated_at DESC');
-        $stmt->execute();
+        [$where, $params] = $tags === [] ? ['1', []] : Tags::filter($tags);
+        $stmt = $this->db->prepare("SELECT p.id, p.title, p.created_at, p.updated_at FROM pads p WHERE $where ORDER BY p.updated_at DESC");
+        $stmt->execute($params);
         return array_values(array_map(static fn(array $r): array => [
             'id' => $r['id'],
             'title' => $r['title'],
@@ -302,21 +306,26 @@ final readonly class PadStore
     /**
      * Pads whose title or newest saved version contains $query (for admins), newest first, with a piece of
      * text around the first match. Edits after the newest version are not searched. LIKE ignores case for
-     * ASCII letters only; the snippet search ignores it for all.
+     * ASCII letters only; the snippet search ignores it for all. With $tags, only pads that have every one.
      *
+     * @param list<string> $tags normalized (Tags::normalize())
      * @return list<array{id: string, title: string, created_at: int, updated_at: int, snippet: string}>
      */
-    public function search(string $query, int $limit = 100): array
+    public function search(string $query, int $limit = 100, array $tags = []): array
     {
         $like = '%' . addcslashes($query, '%_\\') . '%';
+        [$where, $params] = $tags === [] ? ['1', []] : Tags::filter($tags);
         $stmt = $this->db->prepare(
             "SELECT p.id, p.title, p.created_at, p.updated_at, c.text FROM pads p
             LEFT JOIN checkpoints c ON c.id = (SELECT id FROM checkpoints WHERE pad = p.num ORDER BY upto_seq DESC, id DESC LIMIT 1)
-            WHERE p.title LIKE :q ESCAPE '\' OR c.text LIKE :q ESCAPE '\'
-            ORDER BY p.updated_at DESC LIMIT :limit",
+            WHERE (p.title LIKE ? ESCAPE '\' OR c.text LIKE ? ESCAPE '\') AND $where
+            ORDER BY p.updated_at DESC LIMIT ?",
         );
-        $stmt->bindValue(':q', $like);
-        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $i = 0;
+        foreach ([$like, $like, ...$params] as $value) {
+            $stmt->bindValue(++$i, $value);
+        }
+        $stmt->bindValue(++$i, $limit, PDO::PARAM_INT);
         $stmt->execute();
         return array_values(array_map(static fn(array $r): array => [
             'id' => $r['id'],
