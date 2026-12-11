@@ -74,6 +74,12 @@ test('with tags "admins", users see tags but only admins set them; readers see n
     await expect(reader.page.locator('.home-tags')).toHaveCount(0);
 
     // admins rename (or merge) a tag on every pad
+    // with two tags selected there is nothing to rename (and no stray text where the button was)
+    await admin.page.goto('/pads?tag=draft&tag=other');
+    await expect(admin.page.getByRole('button', { name: 'Show all pads' })).toBeVisible();
+    await expect(admin.page.getByRole('button', { name: 'Rename or merge tag…' })).toHaveCount(0);
+    await expect(admin.page.locator('.home-main')).not.toContainText('false');
+
     await admin.page.goto('/pads?tag=draft');
     admin.page.once('dialog', (d) => d.accept('Final'));
     await admin.page.getByRole('button', { name: 'Rename or merge tag…' }).click();

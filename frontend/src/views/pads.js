@@ -93,19 +93,23 @@ export function padsView(root, me) {
             tagFilter.replaceChildren(
                 h('span', { class: 'muted' }, 'No tags yet. Add them in a pad, below its title.'),
             );
+        // the DOM's replaceChildren() would show a false as the text "false"; h() skips it
         actions.replaceChildren(
-            me.can_edit_tags &&
-                me.can_write &&
+            ...[
+                me.can_edit_tags &&
+                    me.can_write &&
+                    selected.length > 0 &&
+                    h(
+                        'button',
+                        { class: 'btn primary small', onclick: createPad },
+                        selected.length === 1 ? `New pad tagged ${selected[0]}` : 'New pad with these tags',
+                    ),
                 selected.length > 0 &&
-                h(
-                    'button',
-                    { class: 'btn primary small', onclick: createPad },
-                    selected.length === 1 ? `New pad tagged ${selected[0]}` : 'New pad with these tags',
-                ),
-            selected.length > 0 && h('button', { class: 'btn small', onclick: () => setSelected([]) }, 'Show all pads'),
-            me.role === 'admin' &&
-                selected.length === 1 &&
-                h('button', { class: 'btn small', onclick: () => renameTag(selected[0]) }, 'Rename or merge tag…'),
+                    h('button', { class: 'btn small', onclick: () => setSelected([]) }, 'Show all pads'),
+                me.role === 'admin' &&
+                    selected.length === 1 &&
+                    h('button', { class: 'btn small', onclick: () => renameTag(selected[0]) }, 'Rename or merge tag…'),
+            ].filter(Boolean),
         );
     }
 
