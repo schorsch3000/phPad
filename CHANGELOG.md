@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.6.1 (2026-12-11)
+
+A fix for the list of pads by tag.
+
+### Before updating
+
+- Nothing to do besides the update.
+
+### Fixed
+
+- On `/pads` with two or more tags selected, admins saw the text "false" where the "Rename or merge tag…" button is left out.
+
 ## v0.6.0 (2026-12-11)
 
 Tags on pads.
