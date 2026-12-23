@@ -7,6 +7,7 @@
 - [Configuration](configuration.md): `config.php`, the command-line tools, environment variables
 - [Operation](operations.md): passwords, pads, updates, backups, troubleshooting
 - [Writing](writing.md): the Markdown features of a pad
+- [AI agents (MCP)](mcp.md): `phpad-mcp`, so agents read and edit pads alongside people
 - [Changelog](../CHANGELOG.md): what changed in each release, and what to do when updating
 
 ## How it works

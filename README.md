@@ -11,6 +11,7 @@
 - **Take it with you:** download as Markdown or as a self-contained web page, or print it.
 - **Light:** about 40 MB of memory. A Raspberry Pi 3 serves 60 people typing at once, with a tenth of the memory HedgeDoc or Docmost need ([benchmark](docs/benchmark.md)).
 - **Simple access:** public, public-read or private for the whole server, shared passwords for users and admins, no accounts.
+- **AI agents as editors:** `phpad-mcp` lets agents (Claude Code, Claude Desktop, any MCP client) search, read and edit pads while people type in them, so pads can serve as a knowledge base for both ([AI agents](docs/mcp.md)).
 
 ![A slide in presentation mode](docs/images/presentation.png)
 

@@ -41,6 +41,7 @@ final readonly class Config
         'code_theme' => true,
         'send_delay_ms' => true,
         'pad_list' => true,
+        'pad_search' => true,
         'tags' => true,
         // only meaningful in the config.php of a multi-tenant installation (Tenants); false is accepted here
         'multitenant' => true,
@@ -56,6 +57,7 @@ final readonly class Config
         public array $passwords,
         public string $uploadMode,
         public string $padList,
+        public string $padSearch,
         public string $tags,
         public int $uploadTtlDays,
         public int $uploadMaxBytes,
@@ -214,6 +216,7 @@ final readonly class Config
             $this->passwords,
             $this->uploadMode,
             $this->padList,
+            $this->padSearch,
             $this->tags,
             $this->uploadTtlDays,
             $this->uploadMaxBytes,
@@ -247,6 +250,7 @@ final readonly class Config
             'server_secret' => $this->serverSecret,
             'passwords' => $this->passwords,
             'pad_list' => $this->padList,
+            'pad_search' => $this->padSearch,
             'tags' => $this->tags,
             'uploads' => ['mode' => $this->uploadMode, 'ttl_days' => $this->uploadTtlDays, 'max_bytes' => $this->uploadMaxBytes],
             'history' => ['keep_all_days' => $this->keepAllDays, 'daily_days' => $this->dailyDays, 'weekly_days' => $this->weeklyDays],
@@ -298,12 +302,16 @@ final readonly class Config
                     'admin' => {$hashes($v['passwords']['admin'])},
                 ],
 
-                // Who sees the list of all pads (with a search over their titles and text):
+                // Who sees the list of all pads:
                 //   'admins'     only admins
                 //   'logged-in'  everyone logged in, with the user or the admin password
                 //   'everyone'   everyone who may read (with 'access' => 'private', that is logged-in only)
                 // Deleting pads stays with admins.
                 'pad_list' => {$e($v['pad_list'])},
+
+                // Who may search all pads' titles and text, with the same choices as 'pad_list'. Never more
+                // people than see the list: 'everyone' here with 'admins' there means admins only.
+                'pad_search' => {$e($v['pad_search'])},
 
                 // Tags on pads, and a list of them on the start page that leads to the pads with a tag. Only
                 // people who may see the list of all pads ('pad_list') and may edit pads ('access') see tags.
@@ -405,6 +413,11 @@ final readonly class Config
             throw new \RuntimeException('config: "pad_list" must be "admins", "logged-in" or "everyone"');
         }
 
+        $padSearch = $data['pad_search'] ?? self::PAD_LIST_ADMINS;
+        if (!in_array($padSearch, [self::PAD_LIST_ADMINS, self::PAD_LIST_LOGGED_IN, self::PAD_LIST_EVERYONE], true)) {
+            throw new \RuntimeException('config: "pad_search" must be "admins", "logged-in" or "everyone"');
+        }
+
         $tags = $data['tags'] ?? self::TAGS_OFF;
         if (!in_array($tags, [self::TAGS_OFF, self::TAGS_ADMINS, self::TAGS_EDITORS], true)) {
             throw new \RuntimeException('config: "tags" must be "off", "admins" or "editors"');
@@ -433,6 +446,7 @@ final readonly class Config
             $passwords,
             $uploadMode,
             $padList,
+            $padSearch,
             $tags,
             self::positiveInt($uploads, 'ttl_days', 30, 'uploads'),
             self::positiveInt($uploads, 'max_bytes', 5_000_000, 'uploads'),

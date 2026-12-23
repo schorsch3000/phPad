@@ -153,6 +153,8 @@ test('with pad_list "logged-in", users get the list of all pads, without delete 
     await expect(row).toBeVisible();
     await expect(row.getByRole('link', { name: 'Listed for users' })).toHaveAttribute('href', new RegExp(path));
     await expect(user.page.locator('.admin-table').getByRole('button', { name: /Delete/ })).toHaveCount(0);
+    // searching stays with admins unless pad_search allows it
+    await expect(user.page.getByRole('searchbox', { name: 'Search pads' })).toHaveCount(0);
 
     // on the start page too; people who are not logged in get neither
     await user.page.goto('/');
@@ -161,4 +163,17 @@ test('with pad_list "logged-in", users get the list of all pads, without delete 
     await anon.page.goto('/');
     await expect(anon.page.getByRole('heading', { name: 'Recently opened' })).toBeVisible();
     await expect(anon.page.getByRole('link', { name: 'All pads' })).toHaveCount(0);
+});
+
+test('with pad_search "logged-in", users can search the list of all pads', async ({ browser }) => {
+    writeConfig({ pad_list: 'logged-in', pad_search: 'logged-in' });
+    const user = await newUser(browser, 'User');
+    await login(user.page, 'user');
+    await createPad(user.page);
+    await typeInEditor(user.page, '# Searchable\n\nbutter and bread');
+    await user.page.evaluate(() => window.phpadSync.checkpoint('auto')); // search looks at saved versions
+
+    await user.page.goto('/pads');
+    await user.page.getByRole('searchbox', { name: 'Search pads' }).fill('butter');
+    await expect(user.page.locator('.search-snippet')).toContainText('butter and bread');
 });

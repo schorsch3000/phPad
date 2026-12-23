@@ -89,7 +89,7 @@ export function padView(root, me, padId) {
         const adminMenu =
             me.role === 'admin' &&
             menuButton('Admin ▾', [
-                { label: 'All pads', onSelect: () => padListDialog({ canDelete: true }) },
+                { label: 'All pads', onSelect: () => padListDialog({ canDelete: true, canSearch: me.can_search }) },
                 { label: 'Site style', onSelect: () => navigate('/admin/style') },
                 {
                     label: 'Delete this pad',
@@ -189,7 +189,10 @@ export function padView(root, me, padId) {
                     me.can_list &&
                     h(
                         'button',
-                        { class: 'btn small ghost', onclick: () => padListDialog({ canDelete: false }) },
+                        {
+                            class: 'btn small ghost',
+                            onclick: () => padListDialog({ canDelete: false, canSearch: me.can_search }),
+                        },
                         'All pads',
                     ),
                 me.role === 'anon'

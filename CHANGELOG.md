@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+AI agents as editors, and a setting of its own for searching all pads.
+
+### Before updating
+
+- **Searching all pads is now admins only by default**, also where `pad_list` opens the list to others. To keep the search for them, set `pad_search` to the same value as `pad_list` in `config.php` (Docker: `PHPAD_PAD_SEARCH`). Nothing else changes.
+
+### New
+
+- **`phpad-mcp`, the MCP connector:** AI agents (Claude Code, Claude Desktop, any MCP client) list, search, read and edit pads, live alongside the people in them: their edits appear in open editors and merge with what people type. A single program for Linux, macOS and Windows, attached to each release. Each edit saves a version, so the agent's changes are in the history one by one. See [docs/mcp.md](docs/mcp.md).
+- **`pad_search`:** who may search the titles and text of all pads, `admins` (default), `logged-in` or `everyone`, never more people than `pad_list` allows. Without it, the list has no search field. See [docs/configuration.md](docs/configuration.md#configphp).
+
+### For developers
+
+- `connector/` is a Go module (Go 1.26). `make test-connector` runs its tests, also against a local stack on port 8182; `make test-e2e` builds it when Go is installed and runs `tests/e2e/connector.spec.js`; `make connector` cross-builds it. Its Yjs is the browser's, bundled into the committed `connector/internal/ydoc/yjs.js`: run `make connector-js` after updating `yjs`.
+- `/api/me` has `can_search`.
+
 ## v0.6.1 (2026-12-11)
 
 A fix for the list of pads by tag.

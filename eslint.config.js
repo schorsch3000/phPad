@@ -6,6 +6,7 @@ export default [
     {
         ignores: [
             'htdocs/assets/',
+            'connector/internal/ydoc/yjs.js',
             'node_modules/',
             'vendor/',
             'dev/run/',
@@ -20,7 +21,7 @@ export default [
         languageOptions: { globals: globals.browser },
     },
     {
-        files: ['frontend/build.mjs', 'dev/**/*.mjs', 'tests/e2e/**/*.js', '*.config.js'],
+        files: ['frontend/build.mjs', 'connector/js/build.mjs', 'dev/**/*.mjs', 'tests/e2e/**/*.js', '*.config.js'],
         languageOptions: { globals: globals.node },
     },
     {

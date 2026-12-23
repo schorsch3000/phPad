@@ -1,8 +1,9 @@
 name: Release
 
 # On a version tag (v1.2.3): builds phPad-1.2.3.tar.gz with dev/release-archive (what dev/deploy puts on a
-# server: app/ and htdocs/ with the built frontend) and publishes it with its .sha256 as a GitHub release,
-# with the tag's section of CHANGELOG.md as the release notes. The Docker image comes from docker.yml.
+# server: app/ and htdocs/ with the built frontend) and the MCP connector for every platform (make connector),
+# and publishes them with their checksums as a GitHub release, with the tag's section of CHANGELOG.md as the
+# release notes. The Docker image comes from docker.yml.
 
 on:
   push:
@@ -21,8 +22,18 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: connector/go.mod
+          cache-dependency-path: connector/go.sum
+
       - name: Build the archive
         run: dev/release-archive "${GITHUB_REF_NAME#v}"
+
+      - name: Build the connector
+        run: |
+          make connector CONNECTOR_VERSION="$GITHUB_REF_NAME"
+          (cd dist && sha256sum phpad-mcp-* > phpad-mcp.sha256)
 
       - name: Release notes from CHANGELOG.md
         run: |

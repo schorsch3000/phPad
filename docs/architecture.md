@@ -40,6 +40,7 @@ tests/php/         PHPUnit tests
 tests/js/          Node tests of the browser's sync logic
 tests/e2e/         Playwright tests
 dev/               local nginx and php-fpm config templates, start/stop/deploy scripts, the load test
+connector/         phpad-mcp, the MCP connector for AI agents (Go, with Yjs bundled for goja; see mcp.md)
 ```
 
 ## Request flow
@@ -72,7 +73,7 @@ Auth:
 
 - `POST /api/login {password}` — sets the cookie and returns the role.
 - `POST /api/logout`
-- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, `can_read`, `can_write`, `can_list` (the list of all pads, `pad_list`), `can_see_tags` and `can_edit_tags` (`tags`), the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
+- `GET /api/me` — returns the role (`anon`, `user` or `admin`), the access level, `can_read`, `can_write`, `can_list` (the list of all pads, `pad_list`), `can_search` (searching it, `pad_search`), `can_see_tags` and `can_edit_tags` (`tags`), the CSRF token, the upload mode, the default code colors, `send_delay_ms` and the site style (`{hash, title}`). Also the health check.
 
 Any request with the header `X-Phpad-Flush` first writes back the write buffer (see [Storage](storage.md#write-buffer)).
 
@@ -105,7 +106,7 @@ Presentations:
 - `POST /api/presentations/{pid}/end {token}` — the end button.
 - `GET /api/presentations/{pid}` — the current slide and whether it has ended. Ending by timeout is lazy: there is no server process. A presentation whose `heartbeat_at` is older than 30 s counts as ended. Viewers that hear no heartbeat for 30 s ask this endpoint.
 
-- `GET /api/pads/all[?q=text][&tag=…&tag=…]` (whom `pad_list` allows: admins by default; 401/403 otherwise) — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match. With `tag` (repeated), only pads that have all of them (403 for whoever may not see tags). For those who may see tags, each pad has its `tags`.
+- `GET /api/pads/all[?q=text][&tag=…&tag=…]` (whom `pad_list` allows, with `q` whom `pad_search` allows: admins by default; 401/403 otherwise) — all pads with title and last change; with `q`, the first 100 whose title or newest saved version contains the text, each with a snippet around the first match. With `tag` (repeated), only pads that have all of them (403 for whoever may not see tags). For those who may see tags, each pad has its `tags`.
 
 Tags (404 with `tags` off; 401/403 for whoever may not see them, see [Features](features.md#tags)):
 

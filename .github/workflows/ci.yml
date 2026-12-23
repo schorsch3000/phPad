@@ -29,7 +29,11 @@ jobs:
         with:
           node-version: 22 # Mermaid's parser asks for Node 22
           cache: npm
-      - run: make eslint format-check-js test-js build
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: connector/go.mod
+          cache-dependency-path: connector/go.sum
+      - run: make eslint format-check-js test-js build connector-check
 
   e2e:
     runs-on: ubuntu-latest
@@ -46,10 +50,15 @@ jobs:
           useradd --create-home ci
           chown ci /var/lib/nginx/body
       - uses: actions/checkout@v4
+      # the connector (connector/): its tests against a server, and tests/e2e/connector.spec.js
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: connector/go.mod
+          cache: false
       - name: Run end-to-end tests as a normal user
         run: |
           chown -R ci .
-          su ci -c 'PHPAD_CHROMIUM=/usr/bin/chromium make test-e2e'
+          su ci -c "PATH=$PATH PHPAD_CHROMIUM=/usr/bin/chromium make test-e2e test-connector"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

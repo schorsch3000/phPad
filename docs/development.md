@@ -19,8 +19,12 @@ make test-e2e       # Playwright, starts its own stack on :8181;  npx playwright
 make fix            # applies Rector, then formats (pretty-php for PHP, Prettier for the rest)
 make deploy         # build, then rsync app/ and htdocs/ to DEPLOY_DIR (see Installation)
 make release-archive  # dist/phPad-<version>.tar.gz for the tag on HEAD (CI does this for releases)
+make test-connector # the MCP connector's Go tests, also against its own stack on :8182 (needs Go 1.26)
+make connector      # dist/phpad-mcp-<os>-<arch> for every platform (CI does this for releases)
+make connector-js   # rebundle Yjs for the connector after updating yjs (connector-check fails until then)
 ```
 
+- Go is needed only for the connector ([AI agents](mcp.md)): without it, `analyse` skips `connector-check` and `test-e2e` skips the connector's test; `make test` runs `test-connector` and needs it.
 - `make check` never changes source files (`test-e2e` rebuilds `htdocs/assets`, which is not in git). After editing code, run `make fix` before committing, or the pre-commit hook fails on `rector-check` / `format-check`.
 - pretty-php is a downloaded PHAR in `tools/` (pinned version and SHA-256 in the Makefile), because its Composer package conflicts with PHPUnit 12.
 - Prettier only sees files git knows (committed or staged), so untracked notes are left alone; `git add` a new file before `make fix`, or it stays unformatted until the hook complains. It skips `composer.json` and `package.json`, because Composer and npm write them.
@@ -71,7 +75,7 @@ GitHub Actions on `schorsch3000/phpad`, three workflows:
 
 - `ci.yml`:
     - `php`: `make lint-php stan rector-check format-check-php test-php`
-    - `frontend`: `make eslint format-check-js test-js build`
-    - `e2e`: installs nginx, nchan, PHP-FPM and Chromium, runs `make test-e2e` as a normal user, and uploads the Playwright report when it fails
+    - `frontend`: `make eslint format-check-js test-js build connector-check`
+    - `e2e`: installs nginx, nchan, PHP-FPM, Chromium and Go, runs `make test-e2e test-connector` as a normal user, and uploads the Playwright report when it fails
 - `docker.yml`: builds the image, runs `docker/smoke-test.sh` against it, and pushes `ghcr.io/<owner>/phpad` (amd64 + arm64) from main and version tags
-- `release.yml`: on a version tag `v1.2.3`, builds `phPad-1.2.3.tar.gz` with `dev/release-archive` and publishes it with its `.sha256` as a GitHub release, the tag's CHANGELOG section as notes (relative links rewritten to the files at the tag). The archive holds what `dev/deploy` copies: the files git tracks in `app/` and `htdocs/`, plus the built `htdocs/assets/`. It is reproducible: sorted, fixed owner and time, and the commit as the frontend's build id (`PHPAD_BUILD_ID`); the script refuses uncommitted changes in the sources (`ALLOW_DIRTY=1` overrides)
+- `release.yml`: on a version tag `v1.2.3`, builds `phPad-1.2.3.tar.gz` with `dev/release-archive` and the connector for every platform (`make connector`, checksums in `phpad-mcp.sha256`), and publishes them as a GitHub release, the tag's CHANGELOG section as notes (relative links rewritten to the files at the tag). The archive holds what `dev/deploy` copies: the files git tracks in `app/` and `htdocs/`, plus the built `htdocs/assets/`. It is reproducible: sorted, fixed owner and time, and the commit as the frontend's build id (`PHPAD_BUILD_ID`); the script refuses uncommitted changes in the sources (`ALLOW_DIRTY=1` overrides)

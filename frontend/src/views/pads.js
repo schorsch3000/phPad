@@ -1,5 +1,5 @@
 // /pads?tag=a&tag=b: the list of all pads as a page, filtered by tags (all of them) and a search. The tags
-// on the start page lead here. Who sees it: 'pad_list'; the tags: 'tags' (see tags.js).
+// on the start page lead here. Who sees it: 'pad_list'; the search: 'pad_search'; the tags: 'tags' (see tags.js).
 
 import { api } from '../api.js';
 import { h, toast } from '../dom.js';
@@ -180,7 +180,7 @@ export function padsView(root, me) {
                 heading,
                 me.can_see_tags && tagFilter,
                 actions,
-                h('div', { class: 'toolbar full' }, search, count),
+                h('div', { class: 'toolbar full' }, me.can_search && search, count),
                 content,
             ),
         ),

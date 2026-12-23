@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# The connector's Go tests, including those against a real server: starts a local stack (dev/up) with its
+# own data folder on $PHPAD_CONNECTOR_TEST_PORT (default 8182), runs `go test`, and stops it again.
+# Like the end-to-end tests, it stops a stack started by dev/up before.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="${PHPAD_CONNECTOR_TEST_PORT:-8182}"
+DATA="$ROOT/dev/run/connector-data"
+
+rm -rf "$DATA"
+trap '"$ROOT/dev/down"' EXIT
+PHPAD_DEV_PORT="$PORT" PHPAD_DEV_DATA="$DATA" "$ROOT/dev/up" >/dev/null
+# the user password may list, search and tag; one IP makes all requests, so no rate limits
+php -r '
+    $file = $argv[1];
+    $config = require $file;
+    $config = [...$config, "pad_list" => "logged-in", "pad_search" => "logged-in", "tags" => "editors", "rate_limits" => false];
+    file_put_contents($file, "<?php\nreturn " . var_export($config, true) . ";\n");
+' "$DATA/config.php"
+
+cd "$ROOT/connector"
+PHPAD_TEST_URL="http://localhost:$PORT" PHPAD_TEST_PASSWORD=user go test -count=1 ./...

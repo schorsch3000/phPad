@@ -317,6 +317,7 @@ final readonly class App
             'can_read' => $this->auth->canRead($this->role),
             'can_write' => $this->auth->canWrite($this->role),
             'can_list' => $this->auth->canList($this->role),
+            'can_search' => $this->auth->canSearch($this->role),
             'can_see_tags' => $this->auth->canSeeTags($this->role),
             'can_edit_tags' => $this->auth->canEditTags($this->role),
             'csrf' => $this->auth->csrfToken($this->cookie, $this->now),
@@ -709,7 +710,7 @@ final readonly class App
 
     /**
      * GET /api/pads/all[?q=text]: all pads, or those whose title or newest saved version contains q. Who may
-     * see it: 'pad_list' in the config.
+     * see it: 'pad_list' in the config; who may search: 'pad_search'.
      */
     private function allPads(): never
     {
@@ -719,6 +720,9 @@ final readonly class App
         $query = trim((string) filter_input(INPUT_GET, 'q'));
         if (mb_strlen($query, 'UTF-8') > 200) {
             throw new HttpError(400, 'Search text too long');
+        }
+        if ($query !== '' && !$this->auth->canSearch($this->role)) {
+            throw new HttpError(403, 'Not allowed to search pads');
         }
         // ?tag=a&tag=b: pads with both. PHP keeps only the last of repeated names without [], so read the query string.
         $filter = [];

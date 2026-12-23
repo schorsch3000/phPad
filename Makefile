@@ -20,6 +20,7 @@ PHP_FILES = $(shell find app htdocs/index.php tests/php docker -name '*.php') $(
         check pre-commit analyse lint-php stan rector-check eslint \
         format-check format-check-php format-check-js \
         test test-php test-e2e \
+        connector connector-js connector-check test-connector \
         fix rector format format-php format-js clean
 
 help: ## list the targets
@@ -67,13 +68,45 @@ deploy: ## build the frontend and copy htdocs/ and app/ to the server (DEPLOY_HO
 release-archive: ## dist/phPad-<version>.tar.gz: app/ and htdocs/ with the built frontend (version: the tag on HEAD)
 	dev/release-archive "$$(git describe --tags --exact-match)"
 
+# --- MCP connector (connector/, Go) ---------------------------------------------------
+
+CONNECTOR_PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+CONNECTOR_VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+CONNECTOR_LDFLAGS = -s -w -X main.version=$(CONNECTOR_VERSION)
+# the end-to-end tests run the connector against a browser (tests/e2e/connector.spec.js)
+CONNECTOR_BIN := dev/run/phpad-mcp
+
+connector: ## build the connector for every platform into dist/ (phpad-mcp-<os>-<arch>)
+	@mkdir -p dist
+	@for p in $(CONNECTOR_PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os != windows ] || ext=.exe; out=dist/phpad-mcp-$$os-$$arch$$ext; \
+		(cd connector && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(CONNECTOR_LDFLAGS)" -o ../$$out .) || exit 1; \
+		echo $$out; \
+	done
+
+$(CONNECTOR_BIN): $(shell find connector -name '*.go' -o -name 'go.*' -o -name '*.js' 2>/dev/null)
+	@mkdir -p $(dir $@)
+	cd connector && CGO_ENABLED=0 go build -ldflags "$(CONNECTOR_LDFLAGS)" -o ../$@ .
+
+connector-js: node_modules ## rebundle Yjs for the connector (after updating yjs in package.json)
+	node connector/js/build.mjs
+
+connector-check: node_modules ## fail if the connector's Yjs bundle is outdated, gofmt or go vet complain
+	node connector/js/build.mjs
+	git diff --exit-code connector/internal/ydoc/yjs.js
+	@test -z "$$(gofmt -l connector)" || { gofmt -l connector; exit 1; }
+	cd connector && go vet ./...
+
+test-connector: ## the connector's Go tests, also against a local stack it starts on :8182
+	dev/test-connector
+
 # --- checks (never change source files) -------------------------------------------
 
 check: analyse format-check test ## everything: static analysis, format check, all tests
 
 pre-commit: analyse format-check test-php test-js ## what the git hook runs: like check, without the e2e tests (CI runs those)
 
-analyse: lint-php stan rector-check eslint ## all static analysis
+analyse: lint-php stan rector-check eslint $(if $(shell command -v go),connector-check) ## all static analysis (the connector's only with Go installed)
 
 lint-php: ## PHP syntax check
 	@for f in $(PHP_FILES); do php -l "$$f" > /dev/null || exit 1; done
@@ -97,7 +130,7 @@ format-check-php: $(PRETTY_PHP)
 format-check-js: node_modules
 	git ls-files -z | xargs -0 npx prettier --check --log-level warn --ignore-unknown --no-error-on-unmatched-pattern
 
-test: test-php test-js test-e2e ## all tests
+test: test-php test-js test-connector test-e2e ## all tests
 
 test-php: vendor ## PHPUnit
 	vendor/bin/phpunit
@@ -105,7 +138,8 @@ test-php: vendor ## PHPUnit
 test-js: node_modules ## Node tests of the browser's sync logic (Yjs only, no browser)
 	node --test tests/js/*.test.mjs
 
-test-e2e: build ## Playwright end-to-end tests (starts its own stack on :8181)
+# with Go installed, the connector is built for tests/e2e/connector.spec.js (skipped without it, except in CI)
+test-e2e: build $(if $(shell command -v go),$(CONNECTOR_BIN)) ## Playwright end-to-end tests (starts its own stack on :8181)
 	npx playwright test
 
 # --- fixers (change files) ---------------------------------------------------------

@@ -1,5 +1,6 @@
 # built or generated
 htdocs/assets/
+connector/internal/ydoc/yjs.js
 package-lock.json
 composer.lock
 dev/run/

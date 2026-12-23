@@ -1,5 +1,5 @@
-// The list of all pads with a search, for whom 'pad_list' in the config allows it; admins can also delete
-// pads from it. The server checks both on every call.
+// The list of all pads, for whom 'pad_list' in the config allows it, with a search for whom 'pad_search' allows; admins
+// can also delete pads from it. The server checks all three on every call.
 
 import { api } from '../api.js';
 import { formatTime, h, icon, modal, toast } from '../dom.js';
@@ -94,8 +94,8 @@ export function padTable(pads, { query = '', canDelete, onDeleted, onTag }) {
     );
 }
 
-/** @param {{canDelete: boolean}} options */
-export function padListDialog({ canDelete }) {
+/** @param {{canDelete: boolean, canSearch: boolean}} options */
+export function padListDialog({ canDelete, canSearch }) {
     const count = h('span', { class: 'muted' });
     const content = h('div', {});
     const refresh = h('button', { class: 'btn small', onclick: load }, 'Refresh');
@@ -146,7 +146,12 @@ export function padListDialog({ canDelete }) {
 
     const dialog = modal(
         'All pads',
-        h('div', { class: 'modal-body scroll' }, h('div', { class: 'toolbar' }, search, count, refresh), content),
+        h(
+            'div',
+            { class: 'modal-body scroll' },
+            h('div', { class: 'toolbar' }, canSearch && search, count, refresh),
+            content,
+        ),
     );
     load();
 }

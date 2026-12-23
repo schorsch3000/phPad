@@ -134,6 +134,29 @@ final class AuthTest extends TestCase
         self::assertSame([false, false, true], [$default->canList(Auth::ANON), $default->canList(Auth::USER), $default->canList(Auth::ADMIN)], 'admins only by default');
     }
 
+    public function testWhoMaySearchAllPads(): void
+    {
+        $cases = [
+            // pad_list, pad_search, access, anon, user, admin
+            ['admins', 'admins', 'public', false, false, true],
+            ['everyone', 'admins', 'public', false, false, true],
+            ['everyone', 'logged-in', 'public', false, true, true],
+            ['everyone', 'everyone', 'public', true, true, true],
+            ['everyone', 'everyone', 'private', false, true, true],  // never more than may read
+            ['logged-in', 'everyone', 'public', false, true, true],  // never more than may list
+            ['admins', 'everyone', 'public', false, false, true],
+        ];
+        foreach ($cases as [$padList, $padSearch, $access, $anon, $user, $admin]) {
+            $case = "$padList / $padSearch / $access";
+            $auth = new Auth(Config::fromArray(['access' => $access, 'server_secret' => str_repeat('x', 32), 'pad_list' => $padList, 'pad_search' => $padSearch]));
+            self::assertSame($anon, $auth->canSearch(Auth::ANON), $case);
+            self::assertSame($user, $auth->canSearch(Auth::USER), $case);
+            self::assertSame($admin, $auth->canSearch(Auth::ADMIN), $case);
+        }
+        $default = new Auth(Config::fromArray(['access' => 'public', 'server_secret' => str_repeat('x', 32), 'pad_list' => 'everyone']));
+        self::assertSame([false, false, true], [$default->canSearch(Auth::ANON), $default->canSearch(Auth::USER), $default->canSearch(Auth::ADMIN)], 'admins only by default');
+    }
+
     public function testTagsAreForWhoMayListAndEditAndSetAsTheSettingSays(): void
     {
         $cases = [

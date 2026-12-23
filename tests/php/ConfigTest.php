@@ -39,6 +39,22 @@ final class ConfigTest extends TestCase
         }
     }
 
+    public function testPadSearchDefaultsToAdminsAndIsChecked(): void
+    {
+        self::assertSame('admins', $this->config()->padSearch);
+        foreach (['admins', 'logged-in', 'everyone'] as $value) {
+            self::assertSame($value, $this->config(['pad_search' => $value])->padSearch);
+        }
+        foreach (['users', 'all', true, ''] as $bad) {
+            try {
+                $this->config(['pad_search' => $bad]);
+                self::fail('accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                self::assertSame('config: "pad_search" must be "admins", "logged-in" or "everyone"', $e->getMessage());
+            }
+        }
+    }
+
     /**
      * rewrite-config and init-config write template(toArray()): a setting missing from either would be
      * dropped from the file, or written without its explanation.

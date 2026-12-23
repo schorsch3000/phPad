@@ -116,6 +116,18 @@ final readonly class Auth
         };
     }
 
+    /**
+     * May search the titles and text of all pads ('pad_search' in the config). Never more than may list.
+     */
+    public function canSearch(string $role): bool
+    {
+        return $this->canList($role) && match ($this->config->padSearch) {
+            Config::PAD_LIST_EVERYONE => true,
+            Config::PAD_LIST_LOGGED_IN => $role !== self::ANON,
+            default => $role === self::ADMIN,
+        };
+    }
+
     public function canWrite(string $role): bool
     {
         return $this->config->access === Config::ACCESS_PUBLIC || $role !== self::ANON;
