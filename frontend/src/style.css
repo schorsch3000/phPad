@@ -746,6 +746,19 @@ input {
 .recent .empty {
     padding: 12px 4px;
 }
+.sites-form {
+    width: 100%;
+    margin-top: 32px;
+}
+.site-confirm {
+    margin: 0;
+    padding-left: 20px;
+    overflow-wrap: anywhere;
+}
+.site-new {
+    color: var(--accent);
+    font-weight: 600;
+}
 .center-page {
     display: flex;
     align-items: center;

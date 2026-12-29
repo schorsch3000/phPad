@@ -13,9 +13,13 @@ import { initSiteStyle } from './sitestyle.js';
 import { h, toast } from './dom.js';
 import { homeView } from './views/home.js';
 import { joinDialog } from './views/join.js';
+import { confirmSites, sitesView } from './views/sites.js';
+import { importFromLink } from './sites.js';
 import { routePath } from './titlehash.js';
 
 applyColorMode(); // first thing: a chosen light or dark mode should not flash in the other one
+// a list of sites that came with the link (switching from another site) leaves the address bar at once
+importFromLink(confirmSites);
 
 const app = document.getElementById('app');
 
@@ -76,6 +80,9 @@ async function render() {
             toast('You cannot see the list of all pads.');
             cleanup = homeView(app, me);
         }
+    } else if (path === '/sites') {
+        if (!me.can_read) me = await joinDialog(me, { askName: false });
+        cleanup = me.can_read ? sitesView(app) : homeView(app, me);
     } else if (path === '/help') {
         cleanup = (await loadHelp()).helpView(app);
     } else if (path === '/admin/style') {

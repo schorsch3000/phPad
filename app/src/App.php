@@ -220,6 +220,7 @@ final readonly class App
             ['GET', '#^/$#', fn(array $m): never => $this->shell()],
             ['GET', '#^/help$#', fn(array $m): never => $this->shell()],
             ['GET', '#^/pads$#', fn(array $m): never => $this->shell()],
+            ['GET', '#^/sites$#', fn(array $m): never => $this->shell()],
             // the style editor shows the site without its custom style, so a broken one cannot lock the admin out
             ['GET', '#^/admin/style$#', fn(array $m): never => $this->shell(customStyle: false)],
             ['GET', '#^/custom/([0-9a-f]{16})\.css$#', fn(array $m): never => $this->customCss($m[0])],

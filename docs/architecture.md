@@ -65,6 +65,7 @@ Pages (they all serve the same app shell):
 - `GET /p/{id}[/{title}]` — a pad. The title part only makes links readable; it is ignored.
 - `GET /p/{id}/present/{pid}[/{title}]` — following a presentation.
 - `GET /help` — the Markdown guide.
+- `GET /sites` — the user's list of other sites to switch to (only in the browser, see [Features](features.md#other-sites)).
 - `GET /pads[?tag=…&tag=…]` — the list of all pads as a page, filtered by tags (`pad_list`).
 - `GET /admin/style` — the site style editor (admins; the page renders without the custom style).
 - `GET /custom/{hash}.css` — a published site style (`Styles`), `Cache-Control: immutable`. Public, like the built assets.

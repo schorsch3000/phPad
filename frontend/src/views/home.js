@@ -1,9 +1,10 @@
 // Start page: a "new pad" button and the pads this browser has opened. There is no public list.
 
 import { api } from '../api.js';
-import { formatTime, h, icon, toast } from '../dom.js';
+import { formatTime, h, icon, menuButton, toast } from '../dom.js';
 import { forgetPad, getRecent } from '../local.js';
 import { navigate } from '../router.js';
+import { otherSites, siteName, switchTo } from '../sites.js';
 import { loadTagCounts, tagChip, tagsPath } from '../tags.js';
 import { padPath } from '../titlehash.js';
 import { joinDialog } from './join.js';
@@ -98,6 +99,40 @@ export function homeView(root, me) {
         }
     }
 
+    // the user's own list of other sites (views/sites.js): a menu to switch, and a button to edit the list
+    const siteSlot = h('div', { class: 'row-8' });
+    let siteMenu = null;
+    function renderSites() {
+        siteMenu?.dispose();
+        const sites = otherSites();
+        siteMenu =
+            sites.length > 0
+                ? menuButton(
+                      'Switch site',
+                      sites.map((site) => ({ label: siteName(site), onSelect: () => switchTo(site.origin) })),
+                  )
+                : null;
+        siteSlot.replaceChildren(
+            ...[
+                siteMenu?.element,
+                h(
+                    'a',
+                    {
+                        class: 'icon-btn',
+                        href: '/sites',
+                        'aria-label': 'Other sites',
+                        title: 'Other sites',
+                        onclick: (e) => {
+                            e.preventDefault();
+                            navigate('/sites');
+                        },
+                    },
+                    icon('sites'),
+                ),
+            ].filter(Boolean),
+        );
+    }
+
     async function createPad() {
         try {
             const { id } = await api('/api/pads', { method: 'POST' });
@@ -143,6 +178,7 @@ export function homeView(root, me) {
                         ),
                     me.role === 'admin' &&
                         h('button', { class: 'btn', onclick: () => navigate('/admin/style') }, 'Site style'),
+                    me.can_read && siteSlot,
                     me.role === 'anon'
                         ? me.access !== 'public' && h('button', { class: 'btn', onclick: login }, 'Log in')
                         : h('button', { class: 'btn', onclick: logout }, 'Log out'),
@@ -178,7 +214,14 @@ export function homeView(root, me) {
         ),
     );
     renderList();
-    if (me.can_read) checkMissing();
+    if (me.can_read) {
+        checkMissing();
+        renderSites();
+        window.addEventListener('phpad:sites', renderSites);
+    }
     if (me.can_see_tags) loadTags();
-    return () => {};
+    return () => {
+        siteMenu?.dispose();
+        window.removeEventListener('phpad:sites', renderSites);
+    };
 }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Empty pads can be deleted by themselves.
+Empty pads can be deleted by themselves, and people can switch between their phPad sites.
 
 ### Before updating
 
@@ -11,10 +11,12 @@ Empty pads can be deleted by themselves.
 ### New
 
 - **`delete_empty_pads_after_days`** in `config.php` (Docker: `PHPAD_DELETE_EMPTY_PADS_AFTER_DAYS`): pads with no text, or only whitespace, are deleted with their history after this many days without a change. 0 (the default) is off, otherwise at least 7. A pad counts as empty only when the server knows its text: nobody ever wrote in it, or its newest saved version is blank and nothing was typed after it. See [docs/configuration.md](docs/configuration.md#configphp).
+- **Other sites:** everyone who can read pads can keep a list of other phPad sites (other installations or tenants) and switch to them from the start page; the globe button opens the list at `/sites`. The list stays in the browser and goes along to the other site in the link's fragment, which no server sees, so all of one's sites keep the same list. A list from a link someone else made is taken only when confirmed. See [docs/features.md](docs/features.md#other-sites).
 
 ### For developers
 
 - `Housekeeping::run()` takes the `PadStore`; `PadStore::deleteEmpty()` and `PadStore::isBlank()` are new.
+- New page `/sites` (`frontend/src/views/sites.js`, `frontend/src/sites.js`), new tests `tests/js/sites.test.mjs` and `tests/e2e/sites.spec.js`.
 
 ## v0.7.0 (2026-12-23)
 
