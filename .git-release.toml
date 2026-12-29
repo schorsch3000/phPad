@@ -19,4 +19,4 @@ tag_prefix = "v"
 # ]
 
 # Runs after the tag exists. Nothing is pushed unless you do it here.
-# post = ["git push origin HEAD --follow-tags"]
+post = ["git push --tags"]
