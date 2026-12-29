@@ -143,7 +143,7 @@ Make sure the PHP-FPM user can write to `app_data/`. phPad creates the database 
 * * * * * curl -fsS -o /dev/null https://pad.example.com/api/me
 ```
 
-- `cleanup` deletes expired images and old presentations, and thins out old history versions. phPad also does this on about 1 % of requests, so the job is a safety net for quiet servers.
+- `cleanup` deletes expired images and old presentations, thins out old history versions, and deletes empty pads if `delete_empty_pads_after_days` is set. phPad also does this on about 1 % of requests, so the job is a safety net for quiet servers.
 - The `curl` line matters with APCu: phPad then keeps new edits in memory for about 2 seconds and writes them to the database together. Any request writes back what is still waiting, and this one makes sure it happens even when nobody else is around. See [Storage](storage.md#write-buffer).
 
 ## 7. Check

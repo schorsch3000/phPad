@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Phpad\Tests;
 
 use Phpad\Config;
+use Phpad\Counter;
 use Phpad\Db;
+use Phpad\Housekeeping;
 use Phpad\HttpError;
 use Phpad\PadStore;
+use Phpad\Presentations;
+use Phpad\Uploads;
 use PHPUnit\Framework\TestCase;
 use PDO;
 
@@ -248,6 +252,59 @@ final class PadStoreTest extends TestCase
         foreach (['updates', 'checkpoints'] as $table) {
             self::assertSame(0, $this->countRows("SELECT COUNT(*) FROM $table"), $table);
         }
+    }
+
+    public function testDeleteEmptyRemovesOnlyPadsKnownToBeEmptyAndOldEnough(): void
+    {
+        $old = self::NOW - 10 * 86400;
+        $cutoff = self::NOW - 7 * 86400;
+        $version = function (string $id, string $text, int $at): void {
+            $seq = $this->pads->appendUpdate($id, 'u', $at);
+            $this->pads->addCheckpoint($id, $seq, 'S', $text, 'auto', $at, $this->config);
+        };
+
+        $neverWritten = $this->pads->create($old);
+        $recent = $this->pads->create(self::NOW - 86400);  // never written, but too young
+        $emptied = $this->pads->create($old);
+        $version($emptied, "  \n\t\n\u{00A0}\u{200B}\u{3000}\n", $old);
+        $withText = $this->pads->create($old);
+        $version($withText, "# Notes\n", $old);
+        $unsaved = $this->pads->create($old);  // edits without a saved version: content unknown
+        $this->pads->appendUpdate($unsaved, 'u', $old);
+        $emptyThenEdited = $this->pads->create($old);  // an empty version, but an edit came after it
+        $version($emptyThenEdited, '', $old);
+        $this->pads->appendUpdate($emptyThenEdited, 'u', $old);
+        $this->db->prepare("INSERT INTO uploads (id, pad_id, mime, bytes, created_at) VALUES ('img1', ?, 'image/png', 1, ?)")->execute([$emptied, $old]);
+
+        self::assertSame(['img1'], $this->pads->deleteEmpty($cutoff));
+        foreach (['never written' => [$neverWritten, false], 'too young' => [$recent, true], 'emptied' => [$emptied, false], 'with text' => [$withText, true], 'unsaved edits' => [$unsaved, true], 'edited after the empty version' => [$emptyThenEdited, true]] as $case => [$id, $kept]) {
+            self::assertSame($kept, $this->pads->exists($id), $case);
+        }
+        self::assertSame(0, $this->countRows('SELECT COUNT(*) FROM uploads'));
+        self::assertSame([], $this->pads->deleteEmpty($cutoff), 'nothing left to delete');
+    }
+
+    public function testBlankMeansOnlyWhitespace(): void
+    {
+        foreach (['', ' ', "\n\r\n\t", "\u{00A0}\u{2003}\u{3000}", "\u{200B}\u{FEFF}"] as $text) {
+            self::assertTrue(PadStore::isBlank($text), json_encode($text) ?: '');
+        }
+        foreach (['x', " .\n", "# \n", "\xff"] as $text) {
+            self::assertFalse(PadStore::isBlank($text), bin2hex($text));
+        }
+    }
+
+    public function testHousekeepingDeletesEmptyPadsOnlyWhenSwitchedOn(): void
+    {
+        $id = $this->pads->create(self::NOW - 30 * 86400 - 1);  // unchanged a little longer than 30 days
+        $run = fn(Config $config) => Housekeeping::run($this->db, $config, $this->pads, new Uploads($this->db, sys_get_temp_dir()), new Presentations($this->db), new Counter($this->db), self::NOW);
+
+        $run($this->config);
+        self::assertTrue($this->pads->exists($id), 'off by default');
+        $run(Config::fromArray(['access' => 'public', 'server_secret' => str_repeat('x', 32), 'delete_empty_pads_after_days' => 31]));
+        self::assertTrue($this->pads->exists($id), 'not old enough');
+        $run(Config::fromArray(['access' => 'public', 'server_secret' => str_repeat('x', 32), 'delete_empty_pads_after_days' => 30]));
+        self::assertFalse($this->pads->exists($id));
     }
 
     public function testTitleIsTheFirstH1(): void

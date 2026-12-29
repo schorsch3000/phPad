@@ -113,11 +113,11 @@ final readonly class App
 
         // occasional housekeeping, after the response has been sent
         if (random_int(1, 100) === 1) {
-            register_shutdown_function(static function () use ($db, $config, $uploads, $presentations, $counter, $now): void {
+            register_shutdown_function(static function () use ($db, $config, $pads, $uploads, $presentations, $counter, $now): void {
                 if (function_exists('fastcgi_finish_request')) {
                     fastcgi_finish_request();
                 }
-                Housekeeping::run($db, $config, $uploads, $presentations, $counter, $now);
+                Housekeeping::run($db, $config, $pads, $uploads, $presentations, $counter, $now);
             });
         }
 

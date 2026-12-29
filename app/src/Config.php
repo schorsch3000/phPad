@@ -40,6 +40,7 @@ final readonly class Config
         'rate_limits' => true,
         'code_theme' => true,
         'send_delay_ms' => true,
+        'delete_empty_pads_after_days' => true,
         'pad_list' => true,
         'pad_search' => true,
         'tags' => true,
@@ -67,6 +68,7 @@ final readonly class Config
         public bool $rateLimits,
         public string $codeTheme,
         public int $sendDelayMs,
+        public int $deleteEmptyPadsAfterDays,
         public array $warnings,
     ) {}
 
@@ -76,6 +78,12 @@ final readonly class Config
      * Default of send_delay_ms.
      */
     public const int SEND_DELAY_MS = 250;
+
+    /**
+     * Smallest delete_empty_pads_after_days other than 0 (off): nobody tracks open tabs, so only time protects
+     * someone who has an empty pad open and is about to write in it.
+     */
+    public const int DELETE_EMPTY_PADS_MIN_DAYS = 7;
 
     /**
      * the format before config.php; still read, with a warning to convert it
@@ -226,6 +234,7 @@ final readonly class Config
             $this->rateLimits,
             $this->codeTheme,
             $this->sendDelayMs,
+            $this->deleteEmptyPadsAfterDays,
             [...$warnings, ...$this->warnings],
         );
     }
@@ -254,6 +263,7 @@ final readonly class Config
             'tags' => $this->tags,
             'uploads' => ['mode' => $this->uploadMode, 'ttl_days' => $this->uploadTtlDays, 'max_bytes' => $this->uploadMaxBytes],
             'history' => ['keep_all_days' => $this->keepAllDays, 'daily_days' => $this->dailyDays, 'weekly_days' => $this->weeklyDays],
+            'delete_empty_pads_after_days' => $this->deleteEmptyPadsAfterDays,
             'code_theme' => $this->codeTheme,
             'send_delay_ms' => $this->sendDelayMs,
             'rate_limits' => $this->rateLimits,
@@ -341,6 +351,11 @@ final readonly class Config
                     'daily_days' => {$e($v['history']['daily_days'])},
                     'weekly_days' => {$e($v['history']['weekly_days'])},
                 ],
+
+                // Deletes pads that have been empty (no text, or only spaces and line breaks) for this many days,
+                // with their history: 0 is off, otherwise at least 7. Counted from the last change; a pad whose
+                // newest edits were not saved as a version yet is never counted as empty.
+                'delete_empty_pads_after_days' => {$e($v['delete_empty_pads_after_days'])},
 
                 // Default color scheme for code blocks; everyone can pick their own in a pad's status bar.
                 // $themes
@@ -435,6 +450,11 @@ final readonly class Config
             throw new \RuntimeException('config: "send_delay_ms" must be a whole number of milliseconds from 0 to 2000');
         }
 
+        $deleteEmpty = $data['delete_empty_pads_after_days'] ?? 0;
+        if (!is_int($deleteEmpty) || ($deleteEmpty !== 0 && $deleteEmpty < self::DELETE_EMPTY_PADS_MIN_DAYS)) {
+            throw new \RuntimeException('config: "delete_empty_pads_after_days" must be 0 (off) or a whole number of days from ' . self::DELETE_EMPTY_PADS_MIN_DAYS);
+        }
+
         $rateLimits = $data['rate_limits'] ?? true;
         if (!is_bool($rateLimits)) {
             throw new \RuntimeException('config: "rate_limits" must be true or false');
@@ -456,6 +476,7 @@ final readonly class Config
             $rateLimits,
             $codeTheme,
             $sendDelayMs,
+            $deleteEmpty,
             self::unknownKeys($data),
         );
     }

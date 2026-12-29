@@ -370,6 +370,63 @@ final readonly class PadStore
     }
 
     /**
+     * Deletes the pads that are empty and unchanged since $before ('delete_empty_pads_after_days'), with their
+     * history, tags and presentations. Returns the ids of their uploads, whose files the caller removes.
+     *
+     * The server never reads the Yjs updates, so a pad counts as empty only when its text is known: it has
+     * no updates and no saved version (nobody ever wrote in it), or its newest saved version has nothing but
+     * whitespace and no update came after it. A pad with edits not saved as a version yet is kept, whatever
+     * they contain. Checked and deleted in one write transaction, after writing back the write buffer, so an
+     * edit cannot slip in between; one that reaches the buffer later finds no pad and is dropped, as after
+     * an admin deletes a pad.
+     *
+     * @return list<string>
+     */
+    public function deleteEmpty(int $before): array
+    {
+        $this->buffer?->flush($this->db);
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            // a batch that reaches beyond the newest version's upto_seq counts as newer (see addCheckpoint())
+            $stmt = $this->db->prepare(
+                'SELECT p.id, c.text FROM pads p
+                LEFT JOIN checkpoints c ON c.id = (SELECT id FROM checkpoints WHERE pad = p.num ORDER BY upto_seq DESC, id DESC LIMIT 1)
+                WHERE p.updated_at < ? AND NOT EXISTS (SELECT 1 FROM updates u WHERE u.pad = p.num AND u.seq > COALESCE(c.upto_seq, 0))',
+            );
+            $stmt->bindValue(1, $before, PDO::PARAM_INT);
+            $stmt->execute();
+            $uploads = [];
+            $selectUploads = $this->db->prepare('SELECT id FROM uploads WHERE pad_id = ?');
+            $delete = $this->db->prepare('DELETE FROM pads WHERE id = ?');
+            foreach ($stmt->fetchAll() as ['id' => $id, 'text' => $text]) {
+                if (!self::isBlank((string) $text) || ($this->buffer?->newest($id) ?? 0) > 0) {
+                    continue;
+                }
+                $selectUploads->execute([$id]);
+                array_push($uploads, ...array_map(strval(...), $selectUploads->fetchAll(PDO::FETCH_COLUMN)));
+                $delete->execute([$id]);
+                if ($this->cache !== null) {
+                    apcu_delete("{$this->cache}:exists:$id");
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->db->exec('ROLLBACK');
+            throw $e;
+        }
+        $this->db->exec('COMMIT');
+        return $uploads;
+    }
+
+    /**
+     * Nothing but whitespace, also Unicode spaces (no-break, ideographic, ...), zero-width spaces and the BOM.
+     * Text that is not valid UTF-8 is not blank.
+     */
+    public static function isBlank(string $text): bool
+    {
+        return preg_match('/^[\s\p{Z}\x{200B}-\x{200D}\x{2060}\x{FEFF}]*$/u', $text) === 1;
+    }
+
+    /**
      * With a buffer, writes waiting updates now (before stopping PHP-FPM).
      */
     public function flushNow(): void

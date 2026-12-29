@@ -11,8 +11,12 @@ use PDO;
  */
 final class Housekeeping
 {
-    public static function run(PDO $db, Config $config, Uploads $uploads, Presentations $presentations, Counter $counter, int $now): void
+    public static function run(PDO $db, Config $config, PadStore $pads, Uploads $uploads, Presentations $presentations, Counter $counter, int $now): void
     {
+        // empty pads, if switched on. Open tabs learn it when they next talk to the server (404, within a minute).
+        if ($config->deleteEmptyPadsAfterDays > 0) {
+            $uploads->removeFiles($pads->deleteEmpty($now - $config->deleteEmptyPadsAfterDays * 86400));
+        }
         $uploads->purgeExpired($now);
         $counter->purge($now);
         $presentations->purge($now);

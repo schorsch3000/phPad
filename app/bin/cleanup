@@ -3,7 +3,7 @@
 
 declare(strict_types=1);
 
-// Housekeeping for cron: expired images, old presentations, history thinning. Usage: app/bin/cleanup [data dir], default: app_data next to app
+// Housekeeping for cron: empty pads (if switched on), expired images, old presentations, history thinning. Usage: app/bin/cleanup [data dir], default: app_data next to app
 // With several tenants (multitenant in config.php), for each of them.
 
 require __DIR__ . '/../src/bootstrap.php';
@@ -18,7 +18,10 @@ foreach (Phpad\Tenants::dataDirs($dir, $onError) as $name => $dataDir) {
     try {
         $config = Phpad\Config::fromDataDir($dataDir);
         $db = Phpad\Db::open("$dataDir/phpad.sqlite", PHPAD_APP_DIR . '/migrations');
-        Phpad\Housekeeping::run($db, $config, new Phpad\Uploads($db, "$dataDir/uploads"), new Phpad\Presentations($db), new Phpad\Counter($db), time());
+        // without APCu in the CLI no write buffer: edits buffered by PHP-FPM for a second or two are not seen,
+        // which only matters for a pad that is empty and untouched for days at that very moment
+        $pads = new Phpad\PadStore($db);
+        Phpad\Housekeeping::run($db, $config, $pads, new Phpad\Uploads($db, "$dataDir/uploads"), new Phpad\Presentations($db), new Phpad\Counter($db), time());
     } catch (Throwable $e) {
         $onError($name, new RuntimeException("$name: {$e->getMessage()}", 0, $e));
     }

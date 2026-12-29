@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+Empty pads can be deleted by themselves.
+
+### Before updating
+
+- Nothing to do besides the update: the new setting is off.
+
+### New
+
+- **`delete_empty_pads_after_days`** in `config.php` (Docker: `PHPAD_DELETE_EMPTY_PADS_AFTER_DAYS`): pads with no text, or only whitespace, are deleted with their history after this many days without a change. 0 (the default) is off, otherwise at least 7. A pad counts as empty only when the server knows its text: nobody ever wrote in it, or its newest saved version is blank and nothing was typed after it. See [docs/configuration.md](docs/configuration.md#configphp).
+
+### For developers
+
+- `Housekeeping::run()` takes the `PadStore`; `PadStore::deleteEmpty()` and `PadStore::isBlank()` are new.
+
+## v0.7.0 (2026-12-23)
+
 AI agents as editors, and a setting of its own for searching all pads.
 
 ### Before updating

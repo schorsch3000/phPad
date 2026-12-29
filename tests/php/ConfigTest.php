@@ -55,6 +55,22 @@ final class ConfigTest extends TestCase
         }
     }
 
+    public function testDeleteEmptyPadsIsOffByDefaultAndAtLeastSevenDays(): void
+    {
+        self::assertSame(0, $this->config()->deleteEmptyPadsAfterDays);
+        foreach ([0, 7, 30] as $value) {
+            self::assertSame($value, $this->config(['delete_empty_pads_after_days' => $value])->deleteEmptyPadsAfterDays);
+        }
+        foreach ([1, 6, -7, '7', 7.0, true] as $bad) {
+            try {
+                $this->config(['delete_empty_pads_after_days' => $bad]);
+                self::fail('accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                self::assertSame('config: "delete_empty_pads_after_days" must be 0 (off) or a whole number of days from 7', $e->getMessage());
+            }
+        }
+    }
+
     /**
      * rewrite-config and init-config write template(toArray()): a setting missing from either would be
      * dropped from the file, or written without its explanation.

@@ -11,6 +11,8 @@ declare(strict_types=1);
 //   PHPAD_PAD_SEARCH                           admins | logged-in | everyone
 //   PHPAD_TAGS                                 off | admins | editors
 //   PHPAD_CODE_THEME                           dracula | github | one | solarized | nord | monokai | gruvbox
+//   PHPAD_SEND_DELAY_MS                        0 to 2000
+//   PHPAD_DELETE_EMPTY_PADS_AFTER_DAYS         0 (off) or 7 and more
 // Unset variables leave the setting to config.php.
 
 $file = $argv[1];
@@ -42,6 +44,11 @@ foreach (['PHPAD_ACCESS' => ['access'], 'PHPAD_PAD_LIST' => ['pad_list'], 'PHPAD
 $delay = getenv('PHPAD_SEND_DELAY_MS');
 if ($delay !== false && $delay !== '') {
     $overrides['send_delay_ms'] = ctype_digit($delay) ? (int) $delay : $delay;  // anything else fails the config check
+}
+
+$days = getenv('PHPAD_DELETE_EMPTY_PADS_AFTER_DAYS');
+if ($days !== false && $days !== '') {
+    $overrides['delete_empty_pads_after_days'] = ctype_digit($days) ? (int) $days : $days;
 }
 
 file_put_contents($file, ($overrides === [] ? '{}' : json_encode($overrides, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) . "\n");
